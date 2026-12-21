@@ -59,6 +59,16 @@ export interface SitPoseSpec {
 
 const FINGERS = ['Index', 'Middle', 'Ring', 'Little'] as const;
 const SEGMENTS = ['Proximal', 'Intermediate', 'Distal'] as const;
+const UPPER_LIMB_WALK_BLEND = /^(left|right)(Shoulder|UpperArm|LowerArm|Hand)$/;
+const WALK_FINGER_BONE = /^(left|right)(Thumb|Index|Middle|Ring|Little)(Metacarpal|Proximal|Intermediate|Distal)$/;
+
+/** Relax constant finger tracks and soften arm swings without replacing the clip's footwork. */
+export function walkRelaxationShare(bone: string, locomotionWeight: number): number {
+  if (WALK_FINGER_BONE.test(bone)) return locomotionWeight;
+  if (UPPER_LIMB_WALK_BLEND.test(bone)) return locomotionWeight * 0.25;
+  return 0;
+}
+
 type FingerBone =
   | `${'left' | 'right'}${(typeof FINGERS)[number]}${(typeof SEGMENTS)[number]}`
   | `${'left' | 'right'}Thumb${'Metacarpal' | 'Proximal' | 'Distal'}`;
@@ -315,7 +325,8 @@ export function bodyPose({ t, leftArm, rightArm, walkPhase, sway, look, mood, sp
       -across * (0.1 + 0.03 * drift(t - 0.25, seed + 3.5)),
       -dir * (0.08 * drift(t - 0.3, seed + 4)),
     ];
-    applyRelaxedFingers(pose, side, dir, t, seed, breath);
+    const walkFingerFlex = walking ? 1 + 0.12 * Math.sin(legPhase - 0.65) : 1;
+    applyRelaxedFingers(pose, side, dir, t, seed, breath, walkFingerFlex);
   }
 
   if (walking) {
@@ -582,9 +593,9 @@ export function computeSitPose(
     leftHand = { alongLeg: 0.88, forwardOffset: 0.015, upOffset: 0.035, sideOffset: -0.025 };
     rightHand = { alongLeg: 0.88, forwardOffset: 0.015, upOffset: 0.035, sideOffset: -0.025 };
   } else {
-    // 'hugKnees': kompakte Knie-Umfassung mit leichter Asymmetrie für lebendige Silhouette
-    const leftLeg = legReach(rigLegs, 0.47 * span, hipToAnkleDrop);
-    const rightLeg = legReach(rigLegs, 0.49 * span, hipToAnkleDrop);
+    // Lower the knees by moving the planted ankles forward, leaving room for skirt meshes.
+    const leftLeg = legReach(rigLegs, 0.68 * span, hipToAnkleDrop);
+    const rightLeg = legReach(rigLegs, 0.70 * span, hipToAnkleDrop);
 
     pose.hips = [0, 0, 0];
     pose.spine = [0.21 + breath * 0.012, swayX * 0.045, -swayY * 0.022];

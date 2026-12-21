@@ -93,7 +93,11 @@ export class AvatarMotionPlayer implements Dancer {
   /** Called with the clip name whenever a state loop starts ('' when it ends; for test hooks). */
   private onLoopClip?: (name: string) => void;
 
-  constructor(root: THREE.Object3D, private readonly onGestureEnd?: () => void) {
+  constructor(
+    root: THREE.Object3D,
+    private readonly onGestureEnd?: () => void,
+    private readonly hasProceduralWalk = false,
+  ) {
     this.mixer = new THREE.AnimationMixer(root);
     this.mixer.addEventListener('loop', (event) => {
       if (event.action === this.loop) this.roundOver = true;
@@ -101,7 +105,7 @@ export class AvatarMotionPlayer implements Dancer {
     this.mixer.addEventListener('finished', (event) => {
       if (event.action !== this.gesture) return;
       this.onGestureEnd?.();
-      const back = this.loop ?? this.idle;
+      const back = this.loop ?? (this.usesProceduralWalk ? null : this.idle);
       if (back) {
         back.reset().play();
         this.fallIn(back);
@@ -136,9 +140,10 @@ export class AvatarMotionPlayer implements Dancer {
 
   /**
    * Plays the loop of a state (walking, sitting) instead of the idle loop, or goes back to idle
-   * (`null`). False when no motion has that use; the avatar then keeps its idle motion.
+   * (`null`). False when no motion has that use; VRM walking then uses a procedural gait.
    */
   setLoopState(role: LoopRole | null): boolean {
+    const wasProceduralWalk = this.usesProceduralWalk;
     this.loopRole = role;
     const previous = this.loop;
     const options = role ? this.clips.get(role) : undefined;
@@ -147,10 +152,14 @@ export class AvatarMotionPlayer implements Dancer {
     if (!clip) {
       if (previous) this.onLoopClip?.('');
       this.loop = null;
-      if (previous && !this.gesture) {
-        this.idle?.reset().play();
-        if (this.idle) this.idle.crossFadeFrom(previous, FADE_SECONDS, false);
-        else previous.fadeOut(FADE_SECONDS);
+      if (!this.gesture) {
+        if (this.usesProceduralWalk) (previous ?? this.idle)?.fadeOut(FADE_SECONDS);
+        else if (previous || wasProceduralWalk) {
+          this.idle?.reset().play();
+          if (previous && this.idle) this.idle.crossFadeFrom(previous, FADE_SECONDS, false);
+          else if (previous) previous.fadeOut(FADE_SECONDS);
+          else this.idle?.fadeIn(FADE_SECONDS);
+        }
       }
       return false;
     }
@@ -267,7 +276,7 @@ export class AvatarMotionPlayer implements Dancer {
     this.idle = this.mixer.clipAction(clip).setLoop(THREE.LoopRepeat, Infinity);
     this.onClipChange?.('idle', clip.name);
     // During a gesture or a state loop the new idle loop starts when they end.
-    if (this.gesture || this.loop) {
+    if (this.gesture || this.loop || this.usesProceduralWalk) {
       previous?.fadeOut(FADE_SECONDS);
       return;
     }
@@ -291,7 +300,7 @@ export class AvatarMotionPlayer implements Dancer {
 
   private start(clip: THREE.AnimationClip): boolean {
     const action = this.mixer.clipAction(clip);
-    const previous = this.gesture ?? this.idle;
+    const previous = this.gesture ?? (this.hasProceduralWalk && this.loopRole === 'walk' ? this.loop : null) ?? this.idle;
     action.reset().setLoop(THREE.LoopOnce, 1);
     action.clampWhenFinished = true;
     action.play();
@@ -317,7 +326,7 @@ export class AvatarMotionPlayer implements Dancer {
     if (this.idleSwitchIn > 0) return;
     const [min, max] = IDLE_SWITCH_SECONDS;
     this.idleSwitchIn = min + Math.random() * (max - min);
-    if (this.gesture || this.loop || !this.idle) return;
+    if (this.gesture || this.loop || this.usesProceduralWalk || !this.idle) return;
     const others = this.idlesFor(this.mood).filter((clip) => clip !== this.idle?.getClip());
     if (!others.length) return;
     const next = others[Math.floor(Math.random() * others.length)]!;
@@ -358,6 +367,17 @@ export class AvatarMotionPlayer implements Dancer {
   /** Whether any motion is assigned (MMD then leaves the pose to the mixer). */
   get hasClips(): boolean {
     return this.clips.size > 0;
+  }
+
+  private get usesProceduralWalk(): boolean {
+    return this.hasProceduralWalk && this.loopRole === 'walk' && !this.loop;
+  }
+
+  /** The current walk clip's blend, never a seated/idle pose or a gesture. */
+  get locomotionWeight(): number {
+    return this.loopRole === 'walk' && !this.gesture && this.loop?.isRunning()
+      ? this.loop.getEffectiveWeight()
+      : 0;
   }
 
   /** 0 = only the procedural pose, 1 = only the animations. */

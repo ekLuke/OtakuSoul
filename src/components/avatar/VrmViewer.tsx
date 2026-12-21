@@ -16,7 +16,7 @@ import { loadMotionClip, AvatarMotionPlayer } from './vrmMotions';
 import type { FigureTouch } from './avatarTouch';
 import { createAvatarStage, createBlinker, neverCull, type AvatarStage } from './avatarStage';
 import { AvatarViewerChrome } from './AvatarViewerChrome';
-import { bodyPose, Breathing, BodySway, computeSitPose, squatLegs, walkBob, WALK_CYCLE_HZ, type BodyBone, type LegLengths, type SeatPose } from './proceduralBody';
+import { bodyPose, Breathing, BodySway, computeSitPose, squatLegs, walkBob, walkRelaxationShare, WALK_CYCLE_HZ, type BodyBone, type LegLengths, type SeatPose } from './proceduralBody';
 import { PET_EDGE_SEAT, petLedgeHeight } from '../../services/avatarViewState';
 import {
   SeatEase,
@@ -343,7 +343,7 @@ export const VrmViewer = ({
         morphBinds = findMorphBinds(loaded.scene);
         neverCull(loaded.scene);
         stage.scene.add(loaded.scene);
-        motionPlayerRef.current = new AvatarMotionPlayer(loaded.scene, () => setPlayingGesture(''));
+        motionPlayerRef.current = new AvatarMotionPlayer(loaded.scene, () => setPlayingGesture(''), true);
         setLoadedVrm(loaded);
 
         loaded.scene.updateMatrixWorld(true);
@@ -514,10 +514,11 @@ export const VrmViewer = ({
       const animated = motionPlayer?.bodyWeight ?? 0;
       // Idle and talking motions keep their upper body, but not their legs and hips (see CALM_BONES).
       const calm = motionPlayer?.standingWeight ?? 0;
+      const locomotion = motionPlayer?.locomotionWeight ?? 0;
       const pose = (name: Parameters<typeof model.humanoid.getNormalizedBoneNode>[0], x: number, y: number, z: number) => {
         const bone = model.humanoid.getNormalizedBoneNode(name);
         // The procedural share of this bone: what no motion drives, plus the calm legs of standing loops.
-        const share = CALM_BONES.has(name) ? Math.min(1, 1 - animated + calm) : 1 - animated;
+        const share = Math.min(1, 1 - animated + (CALM_BONES.has(name) ? calm : walkRelaxationShare(name, locomotion)));
         if (!bone || share <= 0.001) return;
         poseQuaternion.setFromEuler(poseEuler.set(x, y, z));
         if (share >= 0.999) bone.quaternion.copy(poseQuaternion);
@@ -1205,6 +1206,7 @@ export const VrmViewer = ({
         }
       }
       model.update(delta);
+      hangRig?.resetSpringsWhenUpright(seat);
     });
 
     return () => {

@@ -204,6 +204,23 @@ describe('bodyPose', () => {
     expect(cross0.leftUpperLeg![0]).toBeCloseTo(-cross1.leftUpperLeg![0], 4);
     expect(cross0.leftUpperLeg![2]).toBeCloseTo(-cross1.leftUpperLeg![2], 4);
   });
+
+  it('keeps knees lower with planted feet in the floor hug pose', () => {
+    const legs = { thigh: 0.4, shin: 0.38 };
+    const drop = 0.005;
+    for (const facing of [1, -1]) {
+      const { pose } = computeSitPose(facing, legs, drop, 'hugKnees');
+      for (const side of ['left', 'right'] as const) {
+        const hip = pose[`${side}UpperLeg`]![0];
+        const knee = pose[`${side}LowerLeg`]![0];
+        const foot = pose[`${side}Foot`]![0];
+        // Sagittal knee height above the seated hip, ignoring the small outward tilt.
+        expect(-Math.cos(hip)).toBeLessThan(0.75);
+        expect(-legs.thigh * Math.cos(hip) - legs.shin * Math.cos(hip + knee)).toBeCloseTo(-drop, 5);
+        expect(hip + knee + foot).toBeCloseTo(0, 5);
+      }
+    }
+  });
 });
 
 describe('BodySway', () => {
@@ -268,4 +285,5 @@ describe('Breathing', () => {
     expect(asleep.phase).toBeLessThan(awake.phase);
     expect(asleep.depth).toBeGreaterThan(awake.depth);
   });
+
 });

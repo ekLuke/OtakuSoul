@@ -42,7 +42,11 @@ import {
  */
 
 /** Folded over the hand: the pelvis tips forwards this far (radians), the spine bends the rest. */
-const HIP_PITCH = 1.25;
+// Budget for the whole forward bend, including the spine and neck. Folding the full
+// chain past horizontal can force long hair through head and torso colliders.
+const HIP_PITCH = 0.8;
+const HIP_FOLD_SCALE = 0.5;
+const SPRING_SETTLE_ANGLE = 0.15;
 /** Longest integration step of swing and tipping (s): stable at any frame rate. */
 const MAX_STEP = 1 / 60;
 /** How fast the trunk follows the swing (1/s): slower bends it more like a whip, the head last. */
@@ -119,7 +123,7 @@ interface Grabbed {
 }
 
 /** Getting up: since when, the turn and tilt it landed with, the hand that rubs. */
-type Rising = Recover & { start: number; from: number; pitchFrom: number; rubSide: 'left' | 'right'; springsReset: boolean };
+type Rising = Recover & { start: number; from: number; pitchFrom: number; rubSide: 'left' | 'right' };
 
 /** What one `apply` frame works with, shared by its steps. */
 interface ApplyStep {
@@ -158,6 +162,7 @@ export class HangRig {
   /** When it last hung (a landing long after that came from standing: no hanging pose to keep). */
   private lastHangAt = Number.NEGATIVE_INFINITY;
   private lastRecoverId = -1;
+  private springsNeedReset = false;
   private readonly lastSpeed = { x: 0, y: 0 };
   /** Swing of arms and legs about the view axis (radians), trailing the body's. */
   private limbAngle = 0;
@@ -231,6 +236,7 @@ export class HangRig {
     if (hang !== this.hang) {
       this.hang = hang;
       if (hang) {
+        if (hang.grip === 'hip' || hang.grip === 'feet') this.springsNeedReset = true;
         this.recover = null;
         this.grabbed = this.pick(hang, elapsed);
         this.hanging = false;
@@ -242,6 +248,7 @@ export class HangRig {
     }
     if (recover && recover.id !== this.lastRecoverId) {
       this.lastRecoverId = recover.id;
+      if (recover.kind !== 'feet') this.springsNeedReset = true;
       // Knocked down from standing (not dropped from the hand): no hanging pose to lie in.
       if (elapsed - this.lastHangAt > 0.6) this.grabbed = null;
       this.recover = {
@@ -250,7 +257,6 @@ export class HangRig {
         from: wrapAngle(this.roll),
         pitchFrom: this.pitch,
         rubSide: this.grabbed?.heldLeg ?? 'right',
-        springsReset: false,
       };
       this.dollEndAt = null;
       this.doll = usesRagdoll(recover) ? ragdollFromPose(this.vrm, { height: this.height, floor: this.restPosition.y, arm: this.armParts, leg: this.legParts }, recover.ragdoll!) : null;
@@ -274,6 +280,23 @@ export class HangRig {
     const recover = this.recover;
     if (!recover) return null;
     return recoverSeat(recover.kind, recoverClock(recover, elapsed - recover.start), usesRagdoll(recover));
+  }
+
+  /** Once upright after a deep fold, even if the landing had no recovery animation. */
+  resetSpringsWhenUpright(seat: number) {
+    if (
+      !this.springsNeedReset ||
+      this.hang ||
+      this.recover ||
+      seat > 0.01 ||
+      this.weight > 0.05 ||
+      Math.abs(wrapAngle(this.roll)) >= SPRING_SETTLE_ANGLE ||
+      Math.abs(this.pitch) >= SPRING_SETTLE_ANGLE
+    ) return;
+    this.springsNeedReset = false;
+    // Called after VRM.update, so the normalized pose has reached the actual skeleton.
+    this.vrm.scene.updateMatrixWorld(true);
+    this.vrm.springBoneManager?.reset();
   }
 
   /** Back to standing as loaded (the cached model is shown again later). */
@@ -593,14 +616,6 @@ export class HangRig {
         this.pitch += this.pitchSpeed * step;
       }
     }
-    // Upright again after head down or folded: long hair may have caught on the head's and
-    // body's colliders on the wrong side (twin tails stood up); it falls back into place.
-    if (recover && !recover.springsReset && recover.kind !== 'feet' && phases && t > phases.settle) {
-      if (Math.abs(this.roll) < 0.2 && Math.abs(this.pitch) < 0.2) {
-        recover.springsReset = true;
-        this.vrm.springBoneManager?.reset();
-      }
-    }
     const rate = weightTarget > this.weight ? 10 : 5;
     this.weight += (weightTarget - this.weight) * Math.min(1, dt * rate);
   }
@@ -618,11 +633,11 @@ export class HangRig {
       } else if (kind === 'hip') {
         this.pose(
           {
-            spine: [0.35, 0, 0],
-            chest: [0.3, 0, 0],
-            upperChest: [0.2, 0, 0],
-            neck: [0.3, 0, 0],
-            head: [0.15, 0, 0],
+            spine: [0.35 * HIP_FOLD_SCALE, 0, 0],
+            chest: [0.3 * HIP_FOLD_SCALE, 0, 0],
+            upperChest: [0.2 * HIP_FOLD_SCALE, 0, 0],
+            neck: [0.3 * HIP_FOLD_SCALE, 0, 0],
+            head: [0.15 * HIP_FOLD_SCALE, 0, 0],
             leftFoot: [0.4, 0, 0],
             rightFoot: [0.4, 0, 0],
           },
