@@ -57,7 +57,12 @@ pub async fn check_for_app_updates() -> Result<UpdateInfo, String> {
         .json::<GitHubReleaseResponse>()
         .await
         .map_err(|e| crate::err!("backend.common.httpClient", error = e))?;
-    let latest_version = release.tag_name.trim_start_matches('v').to_string();
+    let latest_version = release
+        .tag_name
+        .strip_prefix("otaku-win-v")
+        .or_else(|| release.tag_name.strip_prefix('v'))
+        .unwrap_or(&release.tag_name)
+        .to_string();
     let has_update = is_version_newer(&latest_version, &current_version);
 
     Ok(UpdateInfo {

@@ -3,11 +3,13 @@ on:
   push:
     branches:
       - fork/italiano-windows-updater
+    tags:
+      - otaku-win-v*
 permissions:
   contents: read
 jobs:
   nsis:
-    if: github.repository == 'ekLuke/OtakuSoul'
+    if: github.repository == 'ekLuke/OtakuSoul' && (github.ref_type == 'tag' || !contains(github.event.head_commit.message, '[firma]'))
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
@@ -26,8 +28,27 @@ jobs:
           workspaces: '. -> target'
       - run: npm ci
       - run: npm run i18n:check
-      - run: node --test tools/configure_fork_updater.test.mjs
+      - run: node --test tools/configure_fork_updater.test.mjs tools/create_fork_update_manifest.test.mjs
+      - name: Validate release tag and configure trusted updater
+        if: github.ref_type == 'tag'
+        shell: pwsh
+        env:
+          OTAKUSOUL_UPDATER_PUBLIC_KEY: ${{ vars.OTAKUSOUL_UPDATER_PUBLIC_KEY }}
+          OTAKUSOUL_HAS_SIGNING_KEY: ${{ secrets.OTAKUSOUL_FORK_SIGNING_PRIVATE_KEY != '' && secrets.OTAKUSOUL_FORK_SIGNING_PRIVATE_KEY_PASSWORD != '' }}
+        run: |
+          $version = (Get-Content -Raw package.json | ConvertFrom-Json).version
+          if ($version -notmatch '^\d+\.\d+\.\d+$' -or $env:GITHUB_REF_NAME -cne "otaku-win-v$version") { throw 'Release tag and installer version do not match.' }
+          if (-not $env:OTAKUSOUL_UPDATER_PUBLIC_KEY -or $env:OTAKUSOUL_HAS_SIGNING_KEY -ne 'true') { throw 'Fork signing inputs are missing.' }
+          node tools/configure_fork_updater.mjs --apply
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Build Windows installer
+        if: github.ref_type != 'tag'
+        run: npm run tauri build -- --bundles nsis --target x86_64-pc-windows-msvc
+      - name: Build and sign Windows installer
+        if: github.ref_type == 'tag'
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.OTAKUSOUL_FORK_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.OTAKUSOUL_FORK_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: npm run tauri build -- --bundles nsis --target x86_64-pc-windows-msvc
       - name: Stage installer and checksum
         shell: pwsh
@@ -40,9 +61,44 @@ jobs:
           Copy-Item -LiteralPath $files[0].FullName -Destination $installer
           $hash = (Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash.ToLowerInvariant()
           "$hash  $($files[0].Name)" | Set-Content -LiteralPath (Join-Path $dir.FullName 'SHA256SUMS.txt') -Encoding ascii
+      - name: Stage signed updater manifest
+        if: github.ref_type == 'tag'
+        shell: pwsh
+        run: |
+          $version = (Get-Content -Raw package.json | ConvertFrom-Json).version
+          $files = @(Get-ChildItem -LiteralPath 'ci-installer' -Filter '*-setup.exe' -File)
+          if ($files.Count -ne 1) { throw 'Missing staged NSIS installer.' }
+          $filename = $files[0].Name
+          $sig = Join-Path 'target/x86_64-pc-windows-msvc/release/bundle/nsis' ($filename + '.sig')
+          Copy-Item -LiteralPath $sig -Destination 'ci-installer' -ErrorAction Stop
+          node tools/create_fork_update_manifest.mjs $version $env:GITHUB_REF_NAME ci-installer
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@v4
         with:
           name: otakusoul-windows-x64-nsis
           path: ci-installer/
           if-no-files-found: error
           retention-days: 7
+  publish:
+    if: github.repository == 'ekLuke/OtakuSoul' && github.ref_type == 'tag'
+    needs: nsis
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: otakusoul-windows-x64-nsis
+          path: release-files
+      - name: Publish stable release and signed manifest
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          cd release-files
+          sha256sum --check SHA256SUMS.txt
+          installer=( *-setup.exe )
+          [[ ${#installer[@]} == 1 && -s "${installer[0]}" && -s "${installer[0]}.sig" && -s latest.json ]]
+          version="${GITHUB_REF_NAME#otaku-win-v}"
+          gh release create "$GITHUB_REF_NAME" "${installer[0]}" "${installer[0]}.sig" SHA256SUMS.txt latest.json             --repo ekLuke/OtakuSoul --verify-tag --latest             --title "OtakuSoul $version · Windows stabile"             --notes "Prima installazione: usa il file .exe. Gli aggiornamenti firmati successivi si installano dal menu Aggiornamenti. Questa build include italiano e le correzioni dell’avatar disponibili nel fork."
