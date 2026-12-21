@@ -25,6 +25,16 @@
   "otakusoul_i18n": {
    "source_language": "de",
    "translations": {
+    "it": {
+     "title": "Le campane di Frostweiler",
+     "description": "In un villaggio di montagna ai margini del Bosco Dorato, tutte le campane si sono ricoperte di ghiaccio. Chi ha sentito l'ultimo rintocco non si sveglia più. L'elfa Lirwen e il guardiano Faelion ti chiedono aiuto.",
+     "starting_location": "Piazza innevata di Frostweiler",
+     "time_of_day": "Crepuscolo",
+     "gm_tone": "Fantasy fiabesco",
+     "narrator_style": "Caldo, vivido e fiabesco, come un racconto d'inverno. Usa paragrafi brevi e una suspense delicata al posto della violenza. Lirwen fa domande curiose; Faelion parla poco e ti protegge in silenzio.",
+     "world_context": "Sylvaren, Era del Crepuscolo. Frostweiler è un piccolo villaggio montano delle Terre Occidentali, a un giorno di cammino dai confini del Bosco Dorato di Aurendal. Per generazioni, le sue sette campane hanno placato gli spiriti della montagna. Tre giorni fa si sono ghiacciate durante la notte. Chi ha sentito la loro ultima nota stonata è caduto in un sonno profondo e gelido. I paesani diffidano degli estranei e soprattutto degli elfi. Faelion, taciturno guerriero della guardia di confine di Aurendal, è stato mandato a capire se il gelo minacci il bosco. Lirwen, giovane scriba curiosissima della valle nascosta di Elanthil, l'ha seguito perché le antiche canzoni parlano di spiriti invernali che cantano. Faelion vuole trovare la causa del gelo e porvi fine; Lirwen sospetta che ci sia uno spirito ferito e vuole salvarlo, non combatterlo. Il giocatore è un viandante umano che si trova in paese e può mediare fra gli abitanti e gli elfi.",
+     "opening_narration": "La neve scricchiola sotto i tuoi stivali mentre entri nella piazza di Frostweiler. In cima alla torre, la grande campana è imprigionata nel ghiaccio trasparente, come se il tempo si fosse fermato. Non si sente nemmeno una risata di bambini, solo il lieve tintinnio dei cristalli nel vento. Presso il pozzo, un'elfa dai capelli castani accarezza l'acqua gelata, con un taccuino aperto sulle ginocchia. Nell'ombra del campanile un alto guerriero elfo dal mantello grigio è appoggiato al muro, una mano vicino al coltello: ti osserva da quando sei entrato nella piazza. L'elfa balza in piedi. «Ithar venn! Sei umano. Di questo villaggio? No, hai gli stivali troppo impolverati…» Si interrompe e la punta delle orecchie diventa rosa. «Scusami, sono Lirwen. Credo che le campane stiano piangendo… e ci farebbe comodo una mano.» Il guerriero non si muove. «Faelion» dice secco. «E nessuno ha ancora deciso chi sarebbero quei “noi”.»"
+    },
     "en": {
      "title": "The Bells of Frostweiler",
      "description": "In a mountain village at the edge of the Golden Wood every bell has turned to ice – and whoever heard their last note no longer wakes up. The elf Lirwen and the border warden Faelion ask for your help.",
@@ -80,6 +90,23 @@
      {
       "text": "Klopfe beim Dorfältesten an und bitte um Auskunft",
       "badge": "Überzeugen",
+      "action_type": "do"
+     }
+    ],
+    "it": [
+     {
+      "text": "Chiedi a Lirwen che cosa ha scoperto sulle campane",
+      "badge": null,
+      "action_type": "say"
+     },
+     {
+      "text": "Esamina la campana ghiacciata nella torre",
+      "badge": "Percezione",
+      "action_type": "do"
+     },
+     {
+      "text": "Bussa alla porta dell'anziano del villaggio e chiedigli informazioni",
+      "badge": "Persuasione",
       "action_type": "do"
      }
     ],

@@ -25,6 +25,16 @@
   "otakusoul_i18n": {
    "source_language": "de",
    "translations": {
+    "it": {
+     "title": "Una lettura sotto i ciliegi in fiore",
+     "description": "Alla festa dei ciliegi in fiore del liceo Seiryō, Shiori dovrebbe leggere per la prima volta un suo racconto ad alta voce. A un'ora dall'inizio, però, gli opuscoli sono tutti in disordine e Sota ha già annunciato la lettura in diretta. Salva la situazione insieme a loro.",
+     "starting_location": "Dietro il piccolo palco della festa, nel cortile della scuola",
+     "time_of_day": "Pomeriggio",
+     "gm_tone": "Commedia allegra di vita quotidiana",
+     "narrator_style": "Leggera, comica e affettuosa come un anime di vita quotidiana. Usa dialoghi vivaci e piccoli imprevisti, senza cattiveria. I rapporti sono amichevoli, non romantici. Offri regolarmente due o tre proposte concrete di azione.",
+     "world_context": "A Kamakura, durante la fioritura dei ciliegi, studenti, genitori e vicini festeggiano l'hanami nel cortile del liceo Seiryō. Shiori Amane, timida e appassionata di libri, è a capo di un club di letteratura quasi deserto. L'hanno convinta a leggere in pubblico un suo racconto per la prima volta, sul piccolo palco sotto i ciliegi. Sota Minase, il gamer e streamer «MinaSo», doveva solo allestire gli altoparlanti, ma ha accennato alla lettura in diretta. Ora verrà molta più gente del previsto, compresa metà della sua community. In più, la copisteria ha mescolato le pagine degli opuscoli rilegati dal club e il vecchio altoparlante continua a gracchiare. Il giocatore è dello stesso anno di Shiori e Sota e li aiuta dietro le quinte. È una storia leggera di vita quotidiana: riordina gli opuscoli, sistema l'attrezzatura, intrattieni il pubblico e dai coraggio a Shiori.",
+     "opening_narration": "Petali rosa volteggiano nel cortile del liceo Seiryō, e dal banchetto del club di cucina arriva profumo di dango dolci. Dietro il piccolo palco, Shiori è seduta su una cassetta di bibite e sfoglia un opuscolo sempre più in fretta. «Pagina sette viene dopo pagina dodici» sussurra, sistemandosi gli occhiali. «In tutti e cinquanta gli opuscoli. Sembra il terzo atto di una tragedia.» Accanto a lei, Sota solleva il telefono e si strofina la nuca, imbarazzato. «Ehm… forse l'ho detto in diretta. Solo di sfuggita. Duecento persone hanno scritto che passeranno.» Dal cortile arriva il brusio delle prime file che si riempiono."
+    },
     "en": {
      "title": "A Reading Under the Cherry Blossoms",
      "description": "At Seiryō High's cherry blossom festival Shiori is supposed to read her own story aloud for the first time – but an hour before, the booklets are jumbled and Sota has already announced the reading on his stream. Save the day!",
@@ -77,6 +87,23 @@
      },
      {
       "text": "Frage Sota, wie viele Leute genau kommen werden",
+      "badge": null,
+      "action_type": "say"
+     }
+    ],
+    "it": [
+     {
+      "text": "Aiuta a riordinare gli opuscoli: in due si fa prima",
+      "badge": "Destrezza",
+      "action_type": "do"
+     },
+     {
+      "text": "Rassicura Shiori: «Il tuo racconto è bello. Leggilo e basta.»",
+      "badge": null,
+      "action_type": "say"
+     },
+     {
+      "text": "Chiedi a Sota quante persone verranno esattamente",
       "badge": null,
       "action_type": "say"
      }

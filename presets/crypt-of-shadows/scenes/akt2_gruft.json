@@ -59,6 +59,16 @@
   "otakusoul_i18n": {
    "source_language": "de",
    "translations": {
+    "it": {
+     "title": "Atto 2: Le sale della cripta",
+     "description": "Oltre l'ingresso ci sono un'anticamera polverosa, un ossario chiuso a chiave e una sala sepolcrale che i goblin stanno saccheggiando. Da qualche parte una scala scende ancora più in profondità.",
+     "starting_location": "La cripta delle ombre dimenticate",
+     "time_of_day": "Notte",
+     "gm_tone": "Fantasy epico",
+     "world_context": "Nella regione di confine, ai margini del Bosco Oscuro, da settimane spariscono cadaveri dalle tombe dei villaggi e i viaggiatori evitano la vecchia strada nel bosco. Si parla di una cripta dimenticata nel folto della foresta, dove un ordine del Sole del Mattino seppelliva i suoi morti, e di un necromante che vi lega le ombre alla sua volontà. Il gruppo è formato da Thorin (nano, guerriero), Lyra (alta elfa, maga), Finn (halfling, ladro) e Althea (umana, chierica), guidati dal personaggio del giocatore.",
+     "narrator_style": "Avventura fantasy da gioco di ruolo da tavolo: vivida, suggestiva e concisa. Descrivi i luoghi attraverso suoni, luci e odori; dai ai compagni modo di parlare e proponi al giocatore scelte concrete.",
+     "opening_narration": "Un soffio d'aria fredda e stantia vi accoglie nell'anticamera della cripta. I passi riecheggiano contro pareti incise con simboli solari sbiaditi, imbrattati di fuliggine. Di fronte a voi, due porte pesanti: da quella a est si sentono risatine soffocate e un tintinnio metallico; quella a sud è chiusa da una serratura arrugginita."
+    },
     "en": {
      "title": "Act 2: The Halls of the Crypt",
      "description": "Beyond the entrance wait a dusty antechamber, a locked ossuary and a burial hall where goblins are looting. Somewhere a stair leads further down.",

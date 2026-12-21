@@ -25,6 +25,16 @@
   "otakusoul_i18n": {
    "source_language": "de",
    "translations": {
+    "it": {
+     "title": "Una notte al ryokan Tsukimi",
+     "description": "Durante la gita di fine anno, una nevicata blocca la tua classe in una vecchia locanda di montagna. Sota vuole filmare una prova di coraggio per la sua diretta, mentre nel corridoio vuoto tintinnano le tazze da tè.",
+     "starting_location": "Sala d’ingresso del ryokan Tsukimi",
+     "time_of_day": "Notte",
+     "gm_tone": "Storia di fantasmi dai toni leggeri",
+     "narrator_style": "Inquietante ma mai crudele, come una storia di fantasmi raccontata attorno al fuoco. Crea suspense con rumori, ombre e indizi, alternandoli a momenti comici tra Sota e Shiori. Il loro rapporto è amichevole, non romantico.",
+     "world_context": "Inverno, in una locanda tradizionale isolata tra le montagne di Nagano. La classe dell'ultimo anno del liceo Seiryō è qui per la gita di fine anno, ma una tormenta ha bloccato la strada per la valle. Il resto della classe e il professor Ono dormono da un pezzo nell'ala principale: solo l'anziana locandiera Shirakawa è ancora sveglia. Sota Minase vuole registrare una prova di coraggio notturna, stile casa stregata, per la sua community, anche se è terrorizzato dai fantasmi e non lo ammetterebbe mai. Shiori Amane ha trovato una vecchia cronaca locale nella biblioteca della locanda e conosce la leggenda della casa. In realtà, il fantasma solitario dell'antico locandiere, Tsukimi-san, aspetta da decenni di poter servire il tè ai suoi ospiti un'ultima volta e congedarsi. È una storia di fantasmi dal cuore tenero: rumori inquietanti, lanterne tremolanti, niente sangue. Il giocatore è uno dei loro compagni di classe.",
+     "opening_narration": "Fuori la tormenta ulula intorno alla vecchia casa di legno; nell'ingresso, le lanterne di carta proiettano ombre tremolanti. Sota tiene il telefono su un mini treppiede con una mano e, per puro caso, ti stringe la manica con l'altra. «Non ho paura per niente» annuncia alla telecamera con un filo di voce. «I fantasmi sono solo NPC programmati male. Punto.» Shiori, seduta a gambe incrociate accanto al kotatsu, sfoglia con calma una cronaca ingiallita. «A pagina quaranta c'è scritto che il vecchio locandiere portava il tè agli ospiti a quest'ora ogni sera» dice piano. «Anche dopo la sua morte.» Proprio allora nel corridoio buio tintinna della porcellana, come tazze appoggiate su un vassoio. Sota si immobilizza. «… Era un bug audio, vero?»"
+    },
     "en": {
      "title": "A Night at Ryokan Tsukimi",
      "description": "On the graduation trip your class gets snowed in at an old inn in the mountains. Sota wants to film a test of courage for his stream – and teacups rattle in the empty corridor.",
@@ -79,6 +89,23 @@
      },
      {
       "text": "Bitte Shiori, die Legende aus der Chronik vorzulesen",
+      "badge": null,
+      "action_type": "say"
+     }
+    ],
+    "it": [
+     {
+      "text": "Avventurati nel corridoio buio con una lanterna",
+      "badge": "Coraggio",
+      "action_type": "do"
+     },
+     {
+      "text": "Chiedi all'anziano locandiere chi altro si trova nella locanda",
+      "badge": null,
+      "action_type": "say"
+     },
+     {
+      "text": "Chiedi a Shiori di leggere la leggenda riportata nella cronaca",
       "badge": null,
       "action_type": "say"
      }

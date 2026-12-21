@@ -25,6 +25,16 @@
   "otakusoul_i18n": {
    "source_language": "de",
    "translations": {
+    "it": {
+     "title": "Il controller arcade scomparso",
+     "description": "Manca un'ora all'esibizione del festival scolastico e il controller arcade portafortuna di Sota è sparito dall'aula di informatica, che era chiusa a chiave. Quattro sospetti e il tempo stringe: trova il colpevole insieme a Shiori.",
+     "starting_location": "Aula di informatica del liceo Seiryō",
+     "time_of_day": "Primo pomeriggio",
+     "gm_tone": "Giallo leggero",
+     "narrator_style": "Mantieni la suspense senza toni cupi, come in un anime investigativo. Descrivi con precisione gli indizi e non rivelare mai la soluzione. Lascia che i sospetti eludano le domande in modo credibile e premia le domande azzeccate con nuove piste.",
+     "world_context": "Kamakura, oggi: festival culturale del liceo Seiryō. Sota Minase deve affrontare un giocatore noto di una scuola vicina in un incontro dimostrativo in aula magna, trasmesso in diretta. Il controller arcade con la placca dorata che si è costruito da solo, e senza cui non gioca mai, è sparito dall'aula di informatica chiusa a chiave. Sospettati: la professoressa Kanda, stressata, che ha il passepartout; il rivale Rei Hoshino, che era nella stanza accanto; Daichi, un nervoso studente del primo anno del comitato, che ha nascosto qualcosa di lucido nella borsa; e il cordiale custode Mori. La verità: Daichi l'ha preso solo per pulire i pulsanti. Si è spaventato quando Kanda gli ha urlato contro e l'ha nascosto. Rei ha visto tutto, ma tace. Shiori, che conosce ogni giallo in biblioteca, partecipa entusiasta. Il narratore distribuisce gli indizi con equità e lascia che sia il giocatore a collegarli. Il giocatore è dello stesso anno di Shiori e Sota e porta il distintivo da volontario del comitato.",
+     "opening_narration": "L'aula di informatica odora di ventole calde e polvere di gesso. Da fuori arrivano la musica del festival e le voci delle bancarelle. Sul tavolo vicino alla finestra c'è una custodia vuota, imbottita di gommapiuma: proprio dove Sota tiene di solito il controller. Sota cammina avanti e indietro, tamburellando nervosamente combinazioni di tasti sui bordi dei tavoli. «Avevo chiuso a chiave! Sicuro al cento per cento! Non è un bug, è sabotaggio!» Shiori, su una sedia girevole, si sistema gli occhiali e studia la porta come se fosse il primo capitolo di un giallo. «Una stanza chiusa» mormora, con gli occhi che brillano. «Scusa, è terribile, certo. Però… una stanza chiusa!» Dal corridoio qualcuno grida: «Sessanta minuti all'esibizione!»"
+    },
     "en": {
      "title": "The Missing Arcade Stick",
      "description": "An hour before the showmatch at the school festival, Sota's lucky arcade stick has vanished from the locked computer room. Four suspects, a ticking clock – find the culprit together with Shiori.",
@@ -77,6 +87,23 @@
      },
      {
       "text": "Frage Sota, wer heute alles im Computerraum war",
+      "badge": null,
+      "action_type": "say"
+     }
+    ],
+    "it": [
+     {
+      "text": "Esamina la custodia vuota e la serratura della porta",
+      "badge": "Indagare",
+      "action_type": "do"
+     },
+     {
+      "text": "Chiedi a Shiori che cosa ha notato sulla porta",
+      "badge": null,
+      "action_type": "say"
+     },
+     {
+      "text": "Chiedi a Sota chi è entrato oggi nell'aula di informatica",
       "badge": null,
       "action_type": "say"
      }

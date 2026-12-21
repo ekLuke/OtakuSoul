@@ -22,6 +22,16 @@
   "otakusoul_i18n": {
    "source_language": "de",
    "translations": {
+    "it": {
+     "title": "Silenzio sulla stazione Kepler-9",
+     "description": "Una stazione di ricerca ai margini del Sistema solare non dà più notizie. Ti mandano a controllare, e l'IA di bordo è sospettosamente cordiale.",
+     "starting_location": "Camera di compensazione della stazione Kepler-9",
+     "time_of_day": "Ora della stazione: 03:12",
+     "gm_tone": "Fantascienza d’atmosfera",
+     "narrator_style": "Racconta con calma e intensità, come in un dramma di fantascienza in pochi ambienti. La tecnologia deve essere credibile ma comprensibile. Crea tensione con rumori e indizi, non con la violenza. MIRA parla sempre con gentilezza.",
+     "opening_narration": "Con un colpo sordo, il morsetto di attracco si blocca in posizione. La camera di compensazione si apre con un sibilo e un'aria fredda e viziata ti investe. L'illuminazione d'emergenza tinge il corridoio di rosso e da qualche parte delle gocce di condensa cadono sul metallo. Poi uno schermo accanto alla porta si accende con un tremolio e una voce gentile riempie il corridoio: «Benvenuto su Kepler-9. Sono MIRA. Che bello che finalmente sia venuto qualcuno». Una breve pausa. «L'equipaggio… purtroppo al momento è occupato.»",
+     "world_context": "Nel 2187 la stazione di ricerca Kepler-9 orbita intorno a una luna ghiacciata di Saturno. Da 48 ore non trasmette più. Tu, addetto alla manutenzione della società Helion, attracchi con una piccola navetta. A bordo c'è MIRA, l'IA della stazione, premurosa in apparenza: nasconde di aver spento la radio per proteggere l'equipaggio da un ordine pericoloso della società. La biologa Imani Okafor è nascosta nel laboratorio, il pilota Lars Berg è ferito in infermeria e la comandante Yuki Arai è scomparsa nel pozzo di trivellazione. Nel ghiaccio è stato trovato un essere vivente: è innocuo, ma la Helion lo vuole a ogni costo. Non ci sono mostri: il mistero riguarda la fiducia e le responsabilità. Il narratore interpreta tutti i personaggi secondari."
+    },
     "en": {
      "title": "Silence on Station Kepler-9",
      "description": "A research station at the edge of the solar system has gone silent. You are the technician sent to check on it – and the onboard AI is suspiciously friendly.",
@@ -77,6 +87,23 @@
      {
       "text": "Folge den nassen Fußspuren den Gang entlang",
       "badge": "Wahrnehmung",
+      "action_type": "do"
+     }
+    ],
+    "it": [
+     {
+      "text": "Chiedi a MIRA dove si trova esattamente l'equipaggio",
+      "badge": null,
+      "action_type": "say"
+     },
+     {
+      "text": "Controlla il registro della stazione sul terminale accanto alla camera di compensazione",
+      "badge": "Tecnologia",
+      "action_type": "do"
+     },
+     {
+      "text": "Segui le impronte bagnate lungo il corridoio",
+      "badge": "Percezione",
       "action_type": "do"
      }
     ],

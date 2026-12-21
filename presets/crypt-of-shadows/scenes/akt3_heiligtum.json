@@ -47,6 +47,16 @@
   "otakusoul_i18n": {
    "source_language": "de",
    "translations": {
+    "it": {
+     "title": "Atto 3: Il cuore delle ombre",
+     "description": "Sotto la cripta si cela un antico santuario. Un necromante vi custodisce i corpi sottratti alle tombe, le ombre che ha sottomesso e il grimorio che Lyra sta cercando.",
+     "starting_location": "Il Santuario delle Ombre, sotto la cripta",
+     "time_of_day": "Notte",
+     "gm_tone": "Fantasy epico",
+     "world_context": "Nella regione di confine, ai margini del Bosco Oscuro, da settimane spariscono cadaveri dalle tombe dei villaggi e i viaggiatori evitano la vecchia strada nel bosco. Si parla di una cripta dimenticata nel folto della foresta, dove un ordine del Sole del Mattino seppelliva i suoi morti, e di un necromante che vi lega le ombre alla sua volontà. Il gruppo è formato da Thorin (nano, guerriero), Lyra (alta elfa, maga), Finn (halfling, ladro) e Althea (umana, chierica), guidati dal personaggio del giocatore.",
+     "narrator_style": "Avventura fantasy da gioco di ruolo da tavolo: vivida, suggestiva e concisa. Descrivi i luoghi attraverso suoni, luci e odori; dai ai compagni modo di parlare e proponi al giocatore scelte concrete.",
+     "opening_narration": "La scala si avvita più in profondità di quanto la cripta permetta di immaginare. In fondo vi aspetta una sala piena di avvertimenti graffiati in fretta sulla pietra. Da più in basso sale un canto sommesso e regolare. La luce delle torce sembra farsi all'improvviso più fioca, come se il buio la bevesse. A est c'è una porta; a sud, un'altra sbarrata."
+    },
     "en": {
      "title": "Act 3: The Heart of Shadows",
      "description": "Beneath the crypt lies an ancient sanctum. There a necromancer keeps the stolen dead and the shadows bound to him - with the grimoire Lyra is looking for.",
