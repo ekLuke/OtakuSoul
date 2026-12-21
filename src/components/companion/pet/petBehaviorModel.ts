@@ -128,6 +128,8 @@ export interface PetImpact {
 export const SOFT_FALL_MS = 450;
 /** Released without falling: the hanging pose still turns into the landing after this long. */
 export const HANG_RELEASE_MS = 250;
+/** Drop only the released grip pose if a paused fall never reports a landing. */
+export const HANG_FALL_TIMEOUT_MS = 5000;
 /** Folded over the hand, the figure is seen from the side. */
 export const HANG_HIP_TURN = 1.2;
 

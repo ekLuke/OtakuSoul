@@ -54,6 +54,7 @@ import {
   GLANCE_MS,
   Gaze,
   HANG_HIP_TURN,
+  HANG_FALL_TIMEOUT_MS,
   HANG_RELEASE_MS,
   HARD_LANDING,
   HOP_MS,
@@ -1918,9 +1919,19 @@ export class PetBehavior {
 
   /** Moves timers and the mode on: poses run out, the meal ends, it dozes off or starts an action. */
   private advance(now: number) {
-    // Let go near the ground (no fall): it still drops out of the hanging pose.
-    if (this.hang && this.releasedAt !== null && this.mode !== 'falling' && now - this.releasedAt > HANG_RELEASE_MS) {
-      this.landFromHang(now, 0);
+    if (this.hang && this.releasedAt !== null) {
+      const elapsed = now - this.releasedAt;
+      if (this.mode === 'falling') {
+        // If window physics stalls, don't stay folded around a grip that was already released.
+        // Leave the fall in progress: only real floor contact may trigger a landing.
+        if (elapsed >= HANG_FALL_TIMEOUT_MS) {
+          this.hang = null;
+          this.releasedAt = null;
+        }
+      } else if (elapsed > HANG_RELEASE_MS) {
+        // Let go near the ground (no fall): it still drops out of the hanging pose.
+        this.landFromHang(now, 0);
+      }
     }
     if (this.recovering && now >= this.recovering.start + recoverMs(this.recovering)) this.recovering = null;
     this.finishMeal(now);

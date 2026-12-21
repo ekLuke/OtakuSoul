@@ -702,6 +702,27 @@ describe('hanging and landing', () => {
     expect(pet.tick(1700).frame.recover?.kind).toBe('back');
   });
 
+  it.each(['hip', 'feet'] as const)('clears a released %s pose if the fall never reports a landing', (grip) => {
+    const pet = hangingPet(grip);
+    pet.dragEnd(1200);
+    pet.setGrounded(false, 1250);
+    expect(pet.tick(2000).frame.hang?.grip).toBe(grip);
+    const { frame, cues } = pet.tick(30_000);
+    expect(frame.mode).toBe('falling');
+    expect(frame.hang).toBeNull();
+    expect(frame.recover).toBeNull();
+    expect(cues).not.toContainEqual({ kind: 'event', event: 'landed' });
+    pet.setGrounded(true, 30_100);
+    expect(pet.tick(30_200).frame.hang).toBeNull();
+  });
+
+  it.each(['hip', 'feet'] as const)('keeps the %s pose while the pet is actually held', (grip) => {
+    const pet = hangingPet(grip);
+    const { frame } = pet.tick(30_000);
+    expect(frame.mode).toBe('dragged');
+    expect(frame.hang?.grip).toBe(grip);
+  });
+
   it('lands softly on the feet after a short drop from the shoulders', () => {
     const pet = hangingPet('shoulder');
     pet.dragEnd(1200);
