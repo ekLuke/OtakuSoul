@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.8.6-beta.4]
+
+- Reduce the waist grab fold and use a more relaxed landing recovery for 3D desktop companions.
+- Guide elbows and knees towards natural bend directions and limit extreme flexion.
+- Clear the released grab pose if a fall stalls, without interrupting an active grab.
+
 ## [0.8.6-beta.3]
 
 - Show the current avatar on the desktop directly from the chat toolbar.
