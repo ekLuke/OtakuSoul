@@ -44,8 +44,8 @@ import {
 /** Folded over the hand: the pelvis tips forwards this far (radians), the spine bends the rest. */
 // Budget for the whole forward bend, including the spine and neck. Folding the full
 // chain past horizontal can force long hair through head and torso colliders.
-const HIP_PITCH = 0.8;
-const HIP_FOLD_SCALE = 0.5;
+const HIP_PITCH = 0.39;
+const HIP_FOLD_SCALE = 0.15;
 const SPRING_SETTLE_ANGLE = 0.15;
 /** Longest integration step of swing and tipping (s): stable at any frame rate. */
 const MAX_STEP = 1 / 60;
@@ -607,7 +607,9 @@ export class HangRig {
     this.limbAngle += (limbTarget - this.limbAngle) * Math.min(1, dt * LIMB_FOLLOW);
     if (recover && !lying && phases) {
       // Folded over the hand it unfolds while it comes down onto its backside.
-      const unfold = Math.min(1, Math.max(0, (t - phases.impact) / Math.max(1e-3, phases.rise - phases.impact)));
+      // After a hip drop, straighten before the knees come up into the seated recovery.
+      const uprightAt = recover.kind === 'back' ? phases.settle : phases.rise;
+      const unfold = Math.min(1, Math.max(0, (t - phases.impact) / Math.max(1e-3, uprightAt - phases.impact)));
       this.pitch = recover.pitchFrom * (1 - unfold * unfold * (3 - 2 * unfold));
       this.pitchSpeed = 0;
     } else {

@@ -36,6 +36,14 @@ export type BodyBone =
 export type FloorSeatPose = 'hugKnees' | 'sideSit' | 'relaxedLegs' | 'crissCross';
 export type EdgeSeatPose = 'dangle' | 'crossed' | 'lean';
 export type SeatPose = FloorSeatPose | EdgeSeatPose;
+type RenderSeatPose = SeatPose | 'recovery';
+
+/** Use a looser seat during recovery; don't pull both knees towards a still-unfolding torso. */
+export function resolveSeatPose(kind: 'floor' | 'edge', selected: SeatPose | null, recovering: boolean): RenderSeatPose {
+  if (selected) return selected;
+  if (recovering) return 'recovery';
+  return kind === 'edge' ? 'dangle' : 'hugKnees';
+}
 
 export const FLOOR_SEAT_POSES: readonly FloorSeatPose[] = ['hugKnees', 'sideSit', 'relaxedLegs', 'crissCross'];
 export const EDGE_SEAT_POSES: readonly EdgeSeatPose[] = ['dangle', 'crossed', 'lean'];
@@ -465,7 +473,7 @@ export function computeSitPose(
   leftArm: number,
   legs: LegLengths | null,
   hipToAnkleDrop: number,
-  seatPose: SeatPose,
+  seatPose: RenderSeatPose,
   t = 0,
   breathState?: BreathState,
 ): SitPoseSpec {
@@ -549,10 +557,11 @@ export function computeSitPose(
 
     leftHand = { alongLeg: 0.92, forwardOffset: 0.02, upOffset: 0.035, sideOffset: -0.03 };
     rightHand = { alongLeg: 0.15, forwardOffset: -0.02, upOffset: -0.02, sideOffset: 0.14 };
-  } else if (seatPose === 'relaxedLegs') {
+  } else if (seatPose === 'relaxedLegs' || seatPose === 'recovery') {
     // Asymmetrischer entspannter Bodensitz: linkes Bein angezogen, rechtes entspannt vorgeschoben
-    const bent = legReach(rigLegs, 0.45 * span, hipToAnkleDrop);
-    const ext = legReach(rigLegs, 0.72 * span, hipToAnkleDrop);
+    const recovering = seatPose === 'recovery';
+    const bent = legReach(rigLegs, (recovering ? 0.82 : 0.45) * span, hipToAnkleDrop);
+    const ext = legReach(rigLegs, (recovering ? 0.91 : 0.72) * span, hipToAnkleDrop);
 
     pose.hips = [0, 0.05, out * 0.025];
     pose.spine = [0.15 + breath * 0.012, -0.03 + swayX * 0.055, -out * (0.02 - swayY * 0.012)];

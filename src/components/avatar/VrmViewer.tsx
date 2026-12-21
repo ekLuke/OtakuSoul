@@ -16,7 +16,7 @@ import { loadMotionClip, AvatarMotionPlayer } from './vrmMotions';
 import type { FigureTouch } from './avatarTouch';
 import { createAvatarStage, createBlinker, neverCull, type AvatarStage } from './avatarStage';
 import { AvatarViewerChrome } from './AvatarViewerChrome';
-import { bodyPose, Breathing, BodySway, computeSitPose, squatLegs, walkBob, walkRelaxationShare, WALK_CYCLE_HZ, type BodyBone, type LegLengths, type SeatPose } from './proceduralBody';
+import { bodyPose, Breathing, BodySway, computeSitPose, resolveSeatPose, squatLegs, walkBob, walkRelaxationShare, WALK_CYCLE_HZ, type BodyBone, type LegLengths, type SeatPose } from './proceduralBody';
 import { measureWalkFingers } from './walkFingers';
 import { PET_EDGE_SEAT, petLedgeHeight } from '../../services/avatarViewState';
 import {
@@ -586,8 +586,7 @@ export const VrmViewer = ({
       } else {
         seat = seatEase.update(!!wanted, delta);
       }
-      const activeSeatPose: SeatPose =
-        seatRef.current && seatPoseRef.current ? seatPoseRef.current : seatKind === 'edge' ? 'dangle' : 'hugKnees';
+      const activeSeatPose = resolveSeatPose(seatKind, seatRef.current ? seatPoseRef.current : null, rigSeat !== null);
       let sitSpec: ReturnType<typeof computeSitPose> | null = null;
       if (seat <= 0.001) {
         sitBoneQuats.clear();

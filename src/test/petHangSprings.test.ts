@@ -45,13 +45,26 @@ function makeRig() {
 const makeGrip = (grip: Hang['grip']): Hang => ({ grip, at: { x: 0, y: 0.6 }, anchor: { x: 0, y: 0.55 } });
 
 describe('desktop pet deep folds', () => {
-  it('still leans on a hip grab, without folding the neutral head axis past horizontal', () => {
+  it('keeps an upright silhouette and a visible forward lean during a hip grab', () => {
     const { advance, head, reset } = makeRig();
     advance(180, makeGrip('hip'));
     const up = new THREE.Vector3(0, 1, 0).applyQuaternion(head.getWorldQuaternion(new THREE.Quaternion()));
-    expect(up.z).toBeGreaterThan(0.65);
-    expect(up.y).toBeGreaterThan(0);
+    expect(up.z).toBeGreaterThan(0.3);
+    expect(up.y).toBeGreaterThan(0.78);
     expect(reset).not.toHaveBeenCalled();
+  });
+
+  it('straightens the torso before settling into the seated recovery after a hip drop', () => {
+    const { advance, rig } = makeRig();
+    const scenePitch = () => new THREE.Euler().setFromQuaternion(rig.turn).x;
+    advance(90, makeGrip('hip'));
+    expect(scenePitch()).toBeGreaterThan(0.25);
+    const landing = { id: 1, kind: 'back' } as const;
+    advance(1, null, landing);
+    expect(scenePitch()).toBeGreaterThan(0.25);
+    advance(37, null, landing);
+    expect(scenePitch()).toBeCloseTo(0, 3);
+    expect(rig.seatShare((90 + 1 + 37) / 60)).toBeLessThan(0.5);
   });
 
   it.each(['hip', 'feet'] as const)('resets springs once after releasing a %s grab without a landing animation', (kind) => {

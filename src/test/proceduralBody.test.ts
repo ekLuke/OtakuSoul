@@ -4,6 +4,7 @@ import {
   BodySway,
   Breathing,
   computeSitPose,
+  resolveSeatPose,
   drift,
   EDGE_SEAT_POSES,
   EDGE_SIT_LEGS,
@@ -203,6 +204,16 @@ describe('bodyPose', () => {
     const cross0 = computeSitPose(-1, legs, 0.005, 'crissCross', 0.5).pose;
     expect(cross0.leftUpperLeg![0]).toBeCloseTo(-cross1.leftUpperLeg![0], 4);
     expect(cross0.leftUpperLeg![2]).toBeCloseTo(-cross1.leftUpperLeg![2], 4);
+  });
+
+  it('opens the recovery pose without changing the user’s ordinary sitting poses', () => {
+    const legs = { thigh: 0.4, shin: 0.38 };
+    const recovery = computeSitPose(1, legs, 0.005, resolveSeatPose('floor', null, true)).pose;
+    const floor = computeSitPose(1, legs, 0.005, resolveSeatPose('floor', null, false)).pose;
+    expect(recovery.leftLowerLeg![0]).toBeLessThan(floor.leftLowerLeg![0]);
+    expect(recovery.rightLowerLeg![0]).toBeLessThan(floor.rightLowerLeg![0]);
+    expect(resolveSeatPose('edge', null, false)).toBe('dangle');
+    expect(resolveSeatPose('floor', 'sideSit', false)).toBe('sideSit');
   });
 
   it('keeps knees lower with planted feet in the floor hug pose', () => {
