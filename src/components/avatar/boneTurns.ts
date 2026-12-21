@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { reachWithArm } from './armReach';
 import type { V3 } from './ragdoll';
 
 /**
@@ -17,6 +16,13 @@ const from = new THREE.Vector3();
 const want = new THREE.Vector3();
 const keepUpper = new THREE.Quaternion();
 const keepLower = new THREE.Quaternion();
+const limbRoot = new THREE.Vector3();
+const limbMiddle = new THREE.Vector3();
+const limbEnd = new THREE.Vector3();
+const limbAxis = new THREE.Vector3();
+const limbPole = new THREE.Vector3();
+const upperAim = new THREE.Vector3();
+const lowerAim = new THREE.Vector3();
 
 /** Turns a bone by a turn given in the world. */
 export function turnInWorld(node: THREE.Object3D, turn: THREE.Quaternion) {
@@ -55,11 +61,41 @@ export function reachLimb(
   end: THREE.Object3D | null,
   target: THREE.Vector3,
   weight: number,
+  pole: THREE.Vector3,
+  maxFlex: number,
 ) {
   if (!upper || !lower || !end || weight <= 0.001) return;
   keepUpper.copy(upper.quaternion);
   keepLower.copy(lower.quaternion);
-  reachWithArm(upper, lower, end, target);
+  upper.getWorldPosition(limbRoot);
+  lower.getWorldPosition(limbMiddle);
+  end.getWorldPosition(limbEnd);
+  const a = limbRoot.distanceTo(limbMiddle);
+  const b = limbMiddle.distanceTo(limbEnd);
+  limbAxis.subVectors(target, limbRoot);
+  const distance = limbAxis.length();
+  if (a < 1e-6 || b < 1e-6 || distance < 1e-6) return;
+  limbAxis.divideScalar(distance);
+  const reachAt = (flex: number) => Math.sqrt(Math.max(0, a * a + b * b + 2 * a * b * Math.cos(flex)));
+  const d = THREE.MathUtils.clamp(distance, reachAt(maxFlex), reachAt(0.06));
+  const along = (a * a + d * d - b * b) / (2 * d);
+  const out = Math.sqrt(Math.max(0, a * a - along * along));
+  // Choose which side of the reach axis the joint bends towards, instead of keeping
+  // a possibly reversed bend from the previous pose.
+  limbPole.copy(pole).addScaledVector(limbAxis, -pole.dot(limbAxis));
+  if (limbPole.lengthSq() < 1e-8) {
+    limbPole.subVectors(limbMiddle, limbRoot);
+    limbPole.addScaledVector(limbAxis, -limbPole.dot(limbAxis));
+    if (limbPole.lengthSq() < 1e-8) {
+      if (Math.abs(limbAxis.x) < 0.8) limbPole.set(1, 0, 0);
+      else limbPole.set(0, 1, 0);
+      limbPole.addScaledVector(limbAxis, -limbPole.dot(limbAxis));
+    }
+  }
+  upperAim.copy(limbAxis).multiplyScalar(along).addScaledVector(limbPole.normalize(), out);
+  lowerAim.copy(limbAxis).multiplyScalar(d).sub(upperAim);
+  aimBone(upper, lower, upperAim);
+  aimBone(lower, end, lowerAim);
   upper.quaternion.copy(keepUpper.slerp(upper.quaternion, weight));
   lower.quaternion.copy(keepLower.slerp(lower.quaternion, weight));
   upper.updateWorldMatrix(false, true);

@@ -146,6 +146,7 @@ interface ApplyStep {
 }
 
 export class HangRig {
+  private readonly limbPole = new THREE.Vector3();
   private roll = 0;
   private rollSpeed = 0;
   private pitch = 0;
@@ -496,7 +497,14 @@ export class HangRig {
   /** Turns a limb (upper, lower, end) so its end hangs at `target`, mixed in by `weight`. */
   private reach(side: 'left' | 'right', limb: 'Arm' | 'Leg', target: THREE.Vector3, weight: number) {
     const end = (limb === 'Arm' ? `${side}Hand` : `${side}Foot`) as VRMHumanBoneName;
-    reachLimb(this.bone(`${side}Upper${limb}` as VRMHumanBoneName), this.bone(`${side}Lower${limb}` as VRMHumanBoneName), this.bone(end), target, weight);
+    // Knees bend forward; elbows stay back and towards their own side of the body.
+    const outward = side === 'left' ? 1 : -1;
+    this.limbPole.set(outward * (limb === 'Leg' ? 0.16 : 0.55), 0, limb === 'Leg' ? 1 : -1).applyQuaternion(this.turn);
+    reachLimb(
+      this.bone(`${side}Upper${limb}` as VRMHumanBoneName),
+      this.bone(`${side}Lower${limb}` as VRMHumanBoneName),
+      this.bone(end), target, weight, this.limbPole, limb === 'Leg' ? 2.25 : 2.45,
+    );
   }
 
   /**
