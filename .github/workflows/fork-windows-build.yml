@@ -108,13 +108,13 @@ jobs:
               version="${GITHUB_REF_NAME#otaku-win-beta-v}"
               channel="Beta"
               release_flags=( --prerelease --latest=false )
-              notes="Build di prova. Per ricevere le beta dall’app, scegli il canale Beta in Aggiornamenti."
+              notes="Preview build. To receive future previews in the app, select the Beta channel in Updates."
               ;;
             otaku-win-v*)
               version="${GITHUB_REF_NAME#otaku-win-v}"
-              channel="Stabile"
+              channel="Stable"
               release_flags=( --latest )
-              notes="Aggiorna dall’app se la versione installata supporta già gli aggiornamenti firmati del fork. Alla prima installazione usa il file .exe."
+              notes="Update from the app if your installed version already supports this fork’s signed updates. For a first installation, use the .exe file."
               ;;
             *) exit 2 ;;
           esac
