@@ -695,7 +695,7 @@ impl CompanionTools {
         let mut gpu_vram_used_mb = None;
         let mut gpu_vram_total_mb = None;
 
-        if let Ok(output) = std::process::Command::new("nvidia-smi")
+        if let Ok(output) = super::hardware::nvidia_smi_command()
             .args([
                 "--query-gpu=name,utilization.gpu,temperature.gpu,memory.used,memory.total",
                 "--format=csv,noheader,nounits",

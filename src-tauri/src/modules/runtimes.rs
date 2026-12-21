@@ -540,7 +540,7 @@ enum CudaRuntime {
 
 /// Newest CUDA major version the NVIDIA driver supports, from the `nvidia-smi` header.
 fn driver_cuda_major() -> Option<u32> {
-    let output = std::process::Command::new("nvidia-smi").output().ok()?;
+    let output = super::hardware::nvidia_smi_command().output().ok()?;
     cuda_major_in_smi(&String::from_utf8_lossy(&output.stdout))
 }
 
@@ -553,7 +553,7 @@ fn cuda_major_in_smi(smi: &str) -> Option<u32> {
 
 /// Highest compute capability among the NVIDIA GPUs, e.g. `(12, 0)` for Blackwell.
 fn nvidia_compute_capability() -> Option<(u32, u32)> {
-    let output = std::process::Command::new("nvidia-smi")
+    let output = super::hardware::nvidia_smi_command()
         .args(["--query-gpu=compute_cap", "--format=csv,noheader"])
         .output()
         .ok()

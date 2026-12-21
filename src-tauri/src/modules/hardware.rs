@@ -180,12 +180,28 @@ fn largest_context_that_fits(max_tokens: u32, fits: impl Fn(u32) -> bool) -> Opt
         .find(|choice| *choice <= max_tokens && fits(*choice))
 }
 
+/// `nvidia-smi` feeds several background probes, including the desktop companion's vitals.
+/// A GUI process must not open a new console for each Windows poll; stdout stays capturable.
+pub(super) fn nvidia_smi_command() -> Command {
+    let command = Command::new("nvidia-smi");
+    #[cfg(windows)]
+    let command = {
+        use std::os::windows::process::CommandExt;
+        use windows::Win32::System::Threading::CREATE_NO_WINDOW;
+
+        let mut command = command;
+        command.creation_flags(CREATE_NO_WINDOW.0);
+        command
+    };
+    command
+}
+
 /// Programs holding at least this much video memory are named when memory runs short.
 const NOTABLE_GPU_USER_MB: u64 = 512;
 
 /// Programs that hold video memory on NVIDIA GPUs (name without path, MB), largest first.
 pub fn gpu_memory_users() -> Vec<(String, u64)> {
-    let Ok(output) = Command::new("nvidia-smi")
+    let Ok(output) = nvidia_smi_command()
         .args([
             "--query-compute-apps=process_name,used_memory",
             "--format=csv,noheader,nounits",
@@ -295,7 +311,7 @@ pub fn probe_hardware() -> HardwareInfo {
     let mut gpus = Vec::new();
 
     // 1. Probe NVIDIA via nvidia-smi (Linux & Windows)
-    if let Ok(output) = Command::new("nvidia-smi")
+    if let Ok(output) = nvidia_smi_command()
         .args([
             "--query-gpu=name,memory.total,memory.free",
             "--format=csv,noheader,nounits",
