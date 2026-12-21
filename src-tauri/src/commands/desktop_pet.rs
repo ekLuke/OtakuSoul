@@ -621,6 +621,13 @@ pub fn request_come(app: &AppHandle) {
     }
 }
 
+/// Explicit placement on the primary display, even if it is not walkable from here.
+pub fn request_primary(app: &AppHandle) {
+    if app.get_webview_window(PET_LABEL).is_some() {
+        let _ = app.emit_to(PET_LABEL, "pet:move-primary", ());
+    }
+}
+
 /// Windows' default double-click time; a single tray click waits this long while the pet is open.
 const DOUBLE_CLICK: std::time::Duration = std::time::Duration::from_millis(500);
 /// Counts tray clicks: a waiting single click only acts if no other click came meanwhile.

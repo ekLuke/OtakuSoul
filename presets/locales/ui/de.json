@@ -79,7 +79,7 @@
   "palette.hitMemory": "Erinnerung",
   "palette.hitStage": "Geschichte",
   "palette.foundEntry": "Gefundener Eintrag",
-  "header.version": "v0.8.6-beta.1",
+  "header.version": "v0.8.6-beta.2",
   "header.logs": "System-Logs",
   "header.update": "Updates prüfen",
   "header.about": "Über die App",
@@ -5221,6 +5221,7 @@
   "pet.settingsTitle": "Einstellungen (wie im Rechtsklick-Menü)",
   "pet.preview": "Vorschau",
   "tray.pet": "Desktop-Pet ein/aus",
+  "tray.movePrimary": "Auf den Hauptbildschirm verschieben",
   "tray.come": "Komm her",
   "pet.hintCome": "Doppelklick aufs Tray-Symbol oder „Komm her“ im Tray-Menü ruft die Figur zum Mauszeiger: Mit Schwerkraft läuft sie hin, sonst springt sie.",
   "pet.hintShortcut": "{{shortcut}} oder das Tray-Symbol blendet das Pet ein und aus.",
@@ -5641,5 +5642,12 @@
   "editor.addLanguage": "Hinzufügen",
   "editor.noLanguageSelected": "Keine Sprache ausgewählt",
   "stage.skillsEditorTitle": "Fertigkeiten – {{name}}",
-  "stage.skillsEditorHint": "Trage hier Fertigkeiten und Modifikatoren ein (z. B. „Wahrnehmung: 3“). Eine Fertigkeit pro Zeile."
+  "stage.skillsEditorHint": "Trage hier Fertigkeiten und Modifikatoren ein (z. B. „Wahrnehmung: 3“). Eine Fertigkeit pro Zeile.",
+  "comp.auditSuccess": "Erfolgreich",
+  "comp.auditFailed": "Fehlgeschlagen",
+  "backend.companion.toolNotApproved": "Nicht ausgeführt: Du hast die Anfrage abgelehnt oder die Bestätigungszeit ist abgelaufen.",
+  "backend.companion.noWebcamPhoto": "Kein Webcam-Foto zu dieser Anfrage.",
+  "backend.companion.systemInfoFailed": "Systeminformationen nicht verfügbar: {{error}}",
+  "backend.companion.diskInfoFailed": "Laufwerksinformationen nicht verfügbar: {{error}}",
+  "backend.companion.systemInfo": "Betriebssystem: {{os}} {{version}} (Kernel: {{kernel}})\nHostname: {{host}}\nLaufzeit: {{hours}} h {{minutes}} min ({{seconds}} s)\nCPU: {{cpu}} ({{cores}} logische Kerne)\nArbeitsspeicher (RAM): {{used}} belegt / {{total}} gesamt ({{free}} frei)\nLaufwerke (frei / gesamt):\n{{disks}}"
 }

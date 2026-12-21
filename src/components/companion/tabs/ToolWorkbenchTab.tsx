@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import type { JsonObject } from '../../../types';
 import { Skeleton } from '../../ui';
+import { backendMessage } from '../../../utils/errors';
 
 export const ToolWorkbenchTab: React.FC = () => {
   const { t, tPlural } = useTranslation();
@@ -345,11 +346,13 @@ export const ToolWorkbenchTab: React.FC = () => {
                         : 'bg-rose-950 text-rose-300 border border-rose-500/40'
                     }`}
                   >
-                    {item.success ? 'Erfolgreich' : 'Abgewiesen'}
+                    {t(item.success ? 'comp.auditSuccess' : 'comp.auditFailed')}
                   </span>
                 </div>
                 <pre className="text-xs text-slate-300 font-mono whitespace-pre-wrap bg-app p-2 rounded-lg max-h-36 overflow-y-auto">
-                  {item.output}
+                  {!item.success || ['system_health_report', 'get_system_info', 'get_hardware_specs'].includes(item.tool_name)
+                    ? backendMessage(item.output)
+                    : item.output}
                 </pre>
               </div>
 

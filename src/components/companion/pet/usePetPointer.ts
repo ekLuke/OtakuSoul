@@ -60,6 +60,7 @@ interface PointerOptions {
   endPeek: () => void;
   beginDrag: (now: number) => void;
   cancelDrag: () => void;
+  primaryDown: () => boolean | null;
   hasFood: () => boolean;
   eatFood: () => void;
   /** Click-through stays off while the figure is pressed. */
@@ -122,6 +123,19 @@ export function usePetPointer(o: PointerOptions) {
     if (press.dragging) o.cancelDrag();
     else if (press.holding) o.behavior.releaseHand(performance.now());
     showHand(e.currentTarget as HTMLElement, null);
+  };
+
+  const onLostPointerCapture = (e: React.PointerEvent) => {
+    const press = pressRef.current;
+    // Moving the window underneath a captured pointer can drop WebView capture on Windows.
+    // The global mouse observer owns release for a foot drag that is still physically held.
+    if (press?.pointerId === e.pointerId && press?.footDrag && o.primaryDown() === true) return;
+    onPointerCancel(e);
+  };
+
+  const releaseFootFromGlobal = () => {
+    const press = pressRef.current;
+    if (press?.footDrag) clearPress(press);
   };
 
   const onPointerDown = (e: React.PointerEvent) => {
@@ -232,5 +246,5 @@ export function usePetPointer(o: PointerOptions) {
     else void o.pat(touchZoneAt(e.clientY / window.innerHeight, o.headEnd()), e.clientX < window.innerWidth / 2 ? -1 : 1);
   };
 
-  return { onPointerDown, onPointerMove, onPointerUp, onPointerCancel };
+  return { onPointerDown, onPointerMove, onPointerUp, onPointerCancel, onLostPointerCapture, releaseFootFromGlobal };
 }

@@ -4096,7 +4096,7 @@ dependencies = [
 
 [[package]]
 name = "otakusoul"
-version = "0.8.6-beta.1"
+version = "0.8.6-beta.2"
 dependencies = [
  "arboard",
  "ash",

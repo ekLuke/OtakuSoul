@@ -79,7 +79,7 @@
   "palette.hitMemory": "Memory",
   "palette.hitStage": "Story",
   "palette.foundEntry": "Found entry",
-  "header.version": "v0.8.6-beta.1",
+  "header.version": "v0.8.6-beta.2",
   "header.logs": "System Logs",
   "header.update": "Check Updates",
   "header.about": "About",
@@ -5221,6 +5221,7 @@
   "pet.settingsTitle": "Settings (same as the right-click menu)",
   "pet.preview": "Preview",
   "tray.pet": "Desktop pet on/off",
+  "tray.movePrimary": "Move to primary display",
   "tray.come": "Come here",
   "pet.hintCome": "Double-click the tray icon or pick “Come here” in the tray menu to call the figure to the mouse pointer: with gravity it walks over, otherwise it jumps.",
   "pet.hintShortcut": "{{shortcut}} or the tray icon shows and hides the pet.",
@@ -5641,5 +5642,12 @@
   "editor.addLanguage": "Add language",
   "editor.noLanguageSelected": "No language selected",
   "stage.skillsEditorTitle": "Skills – {{name}}",
-  "stage.skillsEditorHint": "Enter skills and modifiers (e.g. “Perception: 3”). Use one skill per line."
+  "stage.skillsEditorHint": "Enter skills and modifiers (e.g. “Perception: 3”). Use one skill per line.",
+  "comp.auditSuccess": "Succeeded",
+  "comp.auditFailed": "Failed",
+  "backend.companion.toolNotApproved": "Not run: you denied the request or the confirmation timed out.",
+  "backend.companion.noWebcamPhoto": "No webcam photo was found for this request.",
+  "backend.companion.systemInfoFailed": "System information unavailable: {{error}}",
+  "backend.companion.diskInfoFailed": "Disk information unavailable: {{error}}",
+  "backend.companion.systemInfo": "Operating system: {{os}} {{version}} (kernel: {{kernel}})\nHostname: {{host}}\nUptime: {{hours}} h {{minutes}} min ({{seconds}} s)\nCPU: {{cpu}} ({{cores}} logical cores)\nMemory (RAM): {{used}} used / {{total}} total ({{free}} free)\nDisks (free / total):\n{{disks}}"
 }

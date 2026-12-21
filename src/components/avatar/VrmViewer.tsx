@@ -17,6 +17,7 @@ import type { FigureTouch } from './avatarTouch';
 import { createAvatarStage, createBlinker, neverCull, type AvatarStage } from './avatarStage';
 import { AvatarViewerChrome } from './AvatarViewerChrome';
 import { bodyPose, Breathing, BodySway, computeSitPose, squatLegs, walkBob, walkRelaxationShare, WALK_CYCLE_HZ, type BodyBone, type LegLengths, type SeatPose } from './proceduralBody';
+import { measureWalkFingers } from './walkFingers';
 import { PET_EDGE_SEAT, petLedgeHeight } from '../../services/avatarViewState';
 import {
   SeatEase,
@@ -277,6 +278,7 @@ export const VrmViewer = ({
 
     let audioVisemes: Visemes = { ...SILENT_VISEMES };
     const mouth: Visemes = { ...SILENT_VISEMES };
+    let walkFingerHinges: ReturnType<typeof measureWalkFingers> | undefined;
     let leftArmDirection = 1;
     let rightArmDirection = -1;
     let vrm: VRM | null = null;
@@ -339,6 +341,7 @@ export const VrmViewer = ({
         leftArmDirection = Math.sign(loaded.humanoid.getNormalizedBoneNode('leftLowerArm')?.position.x ?? 1) || 1;
         rightArmDirection = Math.sign(loaded.humanoid.getNormalizedBoneNode('rightLowerArm')?.position.x ?? -1) || -1;
 
+        walkFingerHinges = measureWalkFingers(loaded.humanoid);
         vrm = loaded;
         morphBinds = findMorphBinds(loaded.scene);
         neverCull(loaded.scene);
@@ -515,12 +518,20 @@ export const VrmViewer = ({
       // Idle and talking motions keep their upper body, but not their legs and hips (see CALM_BONES).
       const calm = motionPlayer?.standingWeight ?? 0;
       const locomotion = motionPlayer?.locomotionWeight ?? 0;
+      const walking = loopRef.current === 'walk';
+      const relaxedWalkHands = walking && !motionPlayer?.isPlayingGesture && !handsRef.current && !hangRef.current;
       const pose = (name: Parameters<typeof model.humanoid.getNormalizedBoneNode>[0], x: number, y: number, z: number) => {
         const bone = model.humanoid.getNormalizedBoneNode(name);
         // The procedural share of this bone: what no motion drives, plus the calm legs of standing loops.
         const share = Math.min(1, 1 - animated + (CALM_BONES.has(name) ? calm : walkRelaxationShare(name, locomotion)));
         if (!bone || share <= 0.001) return;
-        poseQuaternion.setFromEuler(poseEuler.set(x, y, z));
+        const hinge = relaxedWalkHands ? walkFingerHinges?.get(name) : undefined;
+        if (hinge) {
+          const phase = walkPhase + (name.startsWith('right') ? Math.PI : 0);
+          poseQuaternion.setFromAxisAngle(hinge.axis, hinge.flex * (1 + 0.08 * Math.sin(phase - 0.65)));
+        } else {
+          poseQuaternion.setFromEuler(poseEuler.set(x, y, z));
+        }
         if (share >= 0.999) bone.quaternion.copy(poseQuaternion);
         else bone.quaternion.slerp(poseQuaternion, share);
       };
@@ -535,7 +546,6 @@ export const VrmViewer = ({
       const moved = stage.takeWindowMove();
       sway.update(moved.dx, moved.dy, delta);
       // Walking without a walk motion: a stepping cycle (with one, the motion walks).
-      const walking = loopRef.current === 'walk';
       // The steps keep time with how fast the window really goes (getting going, stopping, at a
       // wall), so the feet never slide; the window moves in ~33 ms steps, hence the smoothing.
       const gait = gaitMeter.update(moved.dx, delta);

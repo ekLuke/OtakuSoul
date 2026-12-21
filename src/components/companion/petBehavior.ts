@@ -1378,6 +1378,24 @@ export class PetBehavior {
     this.cues.push({ kind: 'gesture', role: 'greeting' });
   }
 
+  /** The user placed the figure on the primary display, not a throw or a pointer chase. */
+  relocated(now: number) {
+    this.action = null;
+    this.plan = null;
+    this.recovering = null;
+    this.leaping = false;
+    this.hang = null;
+    this.releasedAt = null;
+    this.letGo = false;
+    this.onLedge = false;
+    this.handPose = null;
+    this.grounded = true;
+    this.onWindow = false;
+    if (this.mode !== 'talking') this.mode = 'idle';
+    this.lastPointer = now;
+    this.nextActionAt = now + this.gap();
+  }
+
   /** Free to do as it likes: nothing the user chose or is doing with it speaks against a plan. */
   private get free() {
     return (

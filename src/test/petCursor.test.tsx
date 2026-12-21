@@ -30,6 +30,7 @@ function Figure() {
     endPeek: vi.fn(),
     beginDrag: vi.fn(),
     cancelDrag: vi.fn(),
+    primaryDown: () => null,
     hasFood: () => now.food,
     eatFood: vi.fn(),
     setHeld: vi.fn(),

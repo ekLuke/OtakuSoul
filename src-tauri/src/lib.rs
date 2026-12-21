@@ -298,13 +298,18 @@ pub fn run() {
                     let show_label = label("tray.show", "Anzeigen");
                     let pet_label = label("tray.pet", "Desktop-Pet ein/aus");
                     let come_label = label("tray.come", "Komm her");
+                    let primary_label =
+                        label("tray.movePrimary", "Auf den Hauptbildschirm verschieben");
                     let quit_label = label("tray.quit", "Beenden");
                     let show_i = MenuItem::with_id(app, "show", &show_label, true, None::<&str>)?;
                     let pet_i = MenuItem::with_id(app, "pet", &pet_label, true, None::<&str>)?;
                     let come_i =
                         MenuItem::with_id(app, "pet_come", &come_label, true, None::<&str>)?;
+                    let primary_i =
+                        MenuItem::with_id(app, "pet_primary", &primary_label, true, None::<&str>)?;
                     let quit_i = MenuItem::with_id(app, "quit", &quit_label, true, None::<&str>)?;
-                    let menu = Menu::with_items(app, &[&show_i, &pet_i, &come_i, &quit_i])?;
+                    let menu =
+                        Menu::with_items(app, &[&show_i, &pet_i, &come_i, &primary_i, &quit_i])?;
 
                     let builder = TrayIconBuilder::new();
                     // macOS draws menu bar icons as templates (black shape, tinted by the system).
@@ -328,6 +333,7 @@ pub fn run() {
                             }
                             "pet" => commands::desktop_pet::request_toggle(app),
                             "pet_come" => commands::desktop_pet::request_come(app),
+                            "pet_primary" => commands::desktop_pet::request_primary(app),
                             _ => {}
                         })
                         .on_tray_icon_event(|tray, event| match event {

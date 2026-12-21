@@ -53,6 +53,7 @@ interface PetFigureCanvasProps {
   onPointerMove: (e: React.PointerEvent) => void;
   onPointerUp: (e: React.PointerEvent) => void;
   onPointerCancel: (e: React.PointerEvent) => void;
+  onLostPointerCapture: (e: React.PointerEvent) => void;
   noModelLabel: string;
 }
 
@@ -81,6 +82,7 @@ export const PetFigureCanvas: React.FC<PetFigureCanvasProps> = ({
   onPointerMove,
   onPointerUp,
   onPointerCancel,
+  onLostPointerCapture,
   noModelLabel,
 }) => {
   const viewerProps = {
@@ -130,7 +132,7 @@ export const PetFigureCanvas: React.FC<PetFigureCanvasProps> = ({
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerCancel}
-        onLostPointerCapture={onPointerCancel}
+        onLostPointerCapture={onLostPointerCapture}
       >
         {pet && modelPath ? (
           <Suspense fallback={null}>

@@ -643,7 +643,7 @@ impl CompanionEngine {
                 call_id: call_id.to_string(),
                 tool_name: req.tool_name,
                 success: false,
-                output: "Vom Benutzer abgelehnt oder 25s Countdown abgelaufen.".to_string(),
+                output: crate::err!("backend.companion.toolNotApproved"),
                 executed_at: current_timestamp(),
             };
             let mut st = self.state.write();
@@ -799,7 +799,7 @@ impl CompanionEngine {
                     output: if success {
                         "[Webcam photo approved]".to_string()
                     } else {
-                        "Kein Webcam-Foto zu dieser Anfrage.".to_string()
+                        crate::err!("backend.companion.noWebcamPhoto")
                     },
                     executed_at: now,
                 }

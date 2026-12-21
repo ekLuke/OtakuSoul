@@ -63,6 +63,7 @@ export const PET_CURSOR_EVENT = 'pet:cursor';
 export const PET_TOGGLE_EVENT = 'pet:toggle';
 /** Backend → pet: "Komm her" from the tray (menu or double click); the figure comes to the pointer. */
 export const PET_COME_EVENT = 'pet:come';
+export const PET_PRIMARY_EVENT = 'pet:move-primary';
 /**
  * Test → pet interface in a test window (`?pet=true`, not the real pet): lift it by a grip
  * (`grip`, `at` as a `HangPoint`) or let it go (no `grip`). Pose checks without a real drag.

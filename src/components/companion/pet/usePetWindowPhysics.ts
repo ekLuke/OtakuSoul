@@ -7,6 +7,7 @@ import {
   getCurrentWindow,
   LogicalSize,
   monitorFromPoint,
+  primaryMonitor,
   PhysicalPosition,
 } from '@tauri-apps/api/window';
 import type { PetFigure } from '../../avatar/avatarStage';
@@ -22,6 +23,7 @@ import {
   savePetPlacement,
   type PetPrefs,
 } from '../../../services/desktopPet';
+import { primaryPetPosition } from './petMonitorPlacement';
 import { planLeap, scoutPlan, walkSpan, type World } from './petRoutes';
 import type { PlanStep } from './petPlans';
 import type { PeerReport } from './petSocial';
@@ -61,6 +63,7 @@ export interface DragState {
   startedAt: number;
   movedAt: number;
   ending?: boolean;
+  buttonDown?: boolean | null;
   /** Recent pointer positions (physical px, backend ms), for the speed of a throw. */
   samples: { t: number; x: number; y: number }[];
 }
@@ -105,6 +108,10 @@ export function usePetWindowPhysics({
   /** Work areas of all monitors: the figure walks over to one that continues to the side. */
   const monitors = useRef<Rect[]>([]);
   const monitorScale = useRef(1);
+  /** Keep an explicit tray relocation from racing the position/monitor polling loop. */
+  const movingToPrimary = useRef(false);
+  const physicsMove = useRef<Promise<void> | null>(null);
+  const physicsRead = useRef<Promise<void> | null>(null);
   /** Walking direction, times the pace (running). */
   const walkDirection = useRef(0);
   /** Top edges of the other windows to stand on (empty outside Windows). */
@@ -114,6 +121,7 @@ export function usePetWindowPhysics({
   const placementSavedAt = useRef(0);
   /** Last global pointer position (physical px), for "Komm her". */
   const lastCursor = useRef<{ x: number; y: number } | null>(null);
+  const latestPrimaryButton = useRef<boolean | null>(null);
   /** Window height (logical px) and the resize running now with the next wish waiting. */
   const heightRef = useRef(loadPetPlacement().height);
   const resizing = useRef<{ busy: boolean; next: number | null }>({ busy: false, next: null });
@@ -324,7 +332,6 @@ export function usePetWindowPhysics({
   useEffect(() => {
     let last = performance.now();
     const started = last;
-    let moving = false;
     let jumpCheck = 0;
     // A very narrow ledge at a seam has no safe seat on either monitor. Let the pet
     // fall past the ledge instead of landing on it again in the very next physics tick.
@@ -349,6 +356,7 @@ export function usePetWindowPhysics({
         drag.current ||
         held.current ||
         resizing.current.busy ||
+        movingToPrimary.current ||
         !current ||
         !area.current ||
         (!platformsSeen.current && now - started < PLATFORMS_WAIT_MS)
@@ -358,7 +366,7 @@ export function usePetWindowPhysics({
         return;
       }
       // The last move is still on its way (one `setPosition` at a time).
-      if (moving) return;
+      if (physicsMove.current) return;
       gait = rampWalk(gait, walkDirection.current, dt);
       const settling = walkDirection.current === 0 && gait === 0 && peekRef.current === 0;
       // Drop the one-platform exclusion after going below the landing tolerance,
@@ -472,17 +480,16 @@ export function usePetWindowPhysics({
       if (x === placed.current.x && y === placed.current.y) return;
       placed.current = { x, y };
       // One move at a time; the next step waits for it.
-      moving = true;
-      void within(getCurrentWindow().setPosition(new PhysicalPosition(x, y)))
+      physicsMove.current = within(getCurrentWindow().setPosition(new PhysicalPosition(x, y)))
         .catch(() => {})
         .finally(() => {
-          moving = false;
+          physicsMove.current = null;
         });
     }, PHYSICS_TICK_MS);
     const refresh = window.setInterval(() => {
-      if (prefsRef.current.physics && !drag.current && !held.current) {
+      if (prefsRef.current.physics && !drag.current && !held.current && !movingToPrimary.current && !physicsRead.current) {
         const kept = body.current;
-        void syncWindow().then(() => {
+        physicsRead.current = syncWindow().then(() => {
           // Keep the falling speed and the window it stands on across the re-read.
           if (kept && body.current) {
             body.current.vy = kept.vy;
@@ -492,6 +499,8 @@ export function usePetWindowPhysics({
             // Hanging from an edge it caught: the climb goes on.
             body.current.ledge = kept.ledge;
           }
+        }).catch(() => {}).finally(() => {
+          physicsRead.current = null;
         });
       }
     }, AREA_REFRESH_MS);
@@ -509,7 +518,7 @@ export function usePetWindowPhysics({
   const comeHere = useCallback(async (how: 'come' | 'walk' | 'chase' = 'come') => {
     const chase = how === 'chase';
     const cursor = lastCursor.current;
-    if (!cursor || awayRef.current || drag.current || held.current) return;
+    if (!cursor || awayRef.current || drag.current || held.current || movingToPrimary.current) return;
     const now = performance.now();
     if (prefsRef.current.physics && body.current) {
       const dx = cursor.x - (body.current.x + windowSize.current.width / 2);
@@ -541,6 +550,37 @@ export function usePetWindowPhysics({
     behavior.arrived(performance.now());
   }, [awayRef, behavior, prefsRef, syncWindow]);
 
+  /** Explicit tray action: home does not depend on cursor coordinates or a walkable route. */
+  const moveToPrimary = useCallback(async () => {
+    if (movingToPrimary.current || drag.current || held.current || resizing.current.busy) return;
+    movingToPrimary.current = true;
+    try {
+      await Promise.all([physicsMove.current, physicsRead.current]);
+      const win = getCurrentWindow();
+      const [monitor, current, scale] = await within(Promise.all([primaryMonitor(), win.outerSize(), win.scaleFactor()]));
+      if (!monitor || drag.current || held.current || resizing.current.busy) return;
+      const { position, size } = monitor.workArea;
+      const workArea = { x: position.x, y: position.y, width: size.width, height: size.height };
+      const target = primaryPetPosition(workArea, current, scale, monitor.scaleFactor);
+      await within(win.setPosition(new PhysicalPosition(target.x, target.y)));
+      walkDirection.current = 0;
+      comeTarget.current = null;
+      goal.current = null;
+      behavior.relocated(performance.now());
+      sink.current = 0;
+      // Do not restore the old monitor's body even if the DPI/position re-read times out.
+      body.current = null;
+      placed.current = target;
+      monitorScale.current = monitor.scaleFactor;
+      savePetPlacement(target);
+      await syncWindow();
+    } catch {
+      // The display can disappear while this runs; let normal tracking resume.
+    } finally {
+      movingToPrimary.current = false;
+    }
+  }, [behavior, syncWindow]);
+
   /**
    * Resizes the pet to `wanted` (logical window height) with its feet where they stood. Runs one
    * resize at a time; wishes meanwhile (wheel notches) collect and the last one wins. The size
@@ -548,6 +588,7 @@ export function usePetWindowPhysics({
    */
   const resizeTo = useCallback(
     async (wanted: number) => {
+      if (movingToPrimary.current) return;
       const queue = resizing.current;
       queue.next = clampPetHeight(wanted);
       if (queue.busy) return;
@@ -613,7 +654,7 @@ export function usePetWindowPhysics({
   }, [figureRef, resizeTo]);
 
   const beginDrag = useCallback((now: number) => {
-    drag.current = { startedAt: now, movedAt: now, samples: [] };
+    drag.current = { startedAt: now, movedAt: now, samples: [], buttonDown: latestPrimaryButton.current === null ? null : true };
   }, []);
 
   const settleDrag = useCallback(
@@ -626,7 +667,7 @@ export function usePetWindowPhysics({
         body.current = null;
         drag.current = null;
         behavior.dragEnd(now);
-      } else if (!dragging.ending && stillFor > DRAG_SETTLE_MS) {
+      } else if (!dragging.ending && dragging.buttonDown !== true && stillFor > DRAG_SETTLE_MS) {
         // Without a button state (outside Windows) the drag ends when the window rests.
         finishDrag(false);
       }
@@ -647,8 +688,10 @@ export function usePetWindowPhysics({
   const recordCursorMove = useCallback(
     (gx: number, gy: number, button: boolean | null | undefined, polledAt: number) => {
       lastCursor.current = { x: gx, y: gy };
+      latestPrimaryButton.current = button ?? null;
       const dragging = drag.current;
       if (dragging && !dragging.ending) {
+        dragging.buttonDown = button ?? null;
         const previous = dragging.samples[dragging.samples.length - 1];
         if (previous) stageRef.current?.addWindowMove(gx - previous.x, gy - previous.y);
         dragging.samples.push({ t: polledAt, x: gx, y: gy });
@@ -772,6 +815,7 @@ export function usePetWindowPhysics({
     walkTo,
     leapTo,
     comeHere,
+    moveToPrimary,
     kickSupport,
     windowAt,
     resizeTo,

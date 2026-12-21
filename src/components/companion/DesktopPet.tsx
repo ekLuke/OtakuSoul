@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { wearAccessories } from '../avatar/wornAccessories';
 import type React from 'react';
 import { emitTo, listen } from '@tauri-apps/api/event';
@@ -51,6 +51,7 @@ import {
   PET_AUDIO_EVENT,
   PET_BEAT_EVENT,
   PET_COME_EVENT,
+  PET_PRIMARY_EVENT,
   PET_CURSOR_EVENT,
   PET_DESKTOP_AUDIO_EVENT,
   PET_LABEL,
@@ -336,6 +337,7 @@ export const DesktopPet: React.FC = () => {
     walkTo,
     leapTo,
     comeHere,
+    moveToPrimary,
     kickSupport,
     windowAt,
     resizeTo,
@@ -439,6 +441,7 @@ export const DesktopPet: React.FC = () => {
     usePetMenuWindow({ behavior, holdWindow, resizeTo, syncWindow, awayRef, away });
   /** The left button's last state, to see a new click outside the menu. */
   const lastButton = useRef<boolean | null>(null);
+  const releaseFootFromGlobalRef = useRef<() => void>(() => {});
 
   /** Remembers the window's own width when it widens for hanging (restored after the hang). */
   const rememberWidth = useCallback((width: number) => {
@@ -916,6 +919,10 @@ export const DesktopPet: React.FC = () => {
       listenOwn(PET_COME_EVENT, () => {
         void comeHere();
       }),
+      listenOwn(PET_PRIMARY_EVENT, () => {
+        endPeek();
+        void moveToPrimary();
+      }),
       // Pose checks (`e2e/local-pet-pose.mjs`): lift by a grip or let go, without a real drag.
       // Only in the test window that shows the pet interface; the real pet windows never hear it.
       listen<PetTestHang>(PET_TEST_HANG_EVENT, ({ payload }) => {
@@ -926,6 +933,7 @@ export const DesktopPet: React.FC = () => {
         const probeEpoch = ++cursorProbeEpoch.current;
         throughRef.current = through !== false;
         recordCursorMove(gx, gy, button, polledAt);
+        if (button === false) releaseFootFromGlobalRef.current();
         // Held by a foot, the window follows the pointer until the button is let go.
         if (followPointer(gx, gy, button)) lifeRef.current.pointerMoved();
         // The pointer flits past nearby: now and then it chases it (a game; more often when bored).
@@ -1035,6 +1043,8 @@ export const DesktopPet: React.FC = () => {
     attention,
     say,
     comeHere,
+    endPeek,
+    moveToPrimary,
     resizePet,
     headEnd,
     recordCursorMove,
@@ -1242,7 +1252,7 @@ export const DesktopPet: React.FC = () => {
     alarmHeldRef.current = overlay !== null || hideGame.vanished || thinking;
   }, [overlay, hideGame.vanished, thinking]);
 
-  const { onPointerDown, onPointerMove, onPointerUp, onPointerCancel } = usePetPointer({
+  const { onPointerDown, onPointerMove, onPointerUp, onPointerCancel, onLostPointerCapture, releaseFootFromGlobal } = usePetPointer({
     behavior,
     t,
     say,
@@ -1263,6 +1273,7 @@ export const DesktopPet: React.FC = () => {
     endPeek,
     beginDrag,
     cancelDrag,
+    primaryDown: () => lastButton.current,
     hasFood,
     eatFood,
     setHeld: (held) => {
@@ -1271,6 +1282,10 @@ export const DesktopPet: React.FC = () => {
     onWidened: rememberWidth,
     startFootDrag,
   });
+
+  useLayoutEffect(() => {
+    releaseFootFromGlobalRef.current = releaseFootFromGlobal;
+  }, [releaseFootFromGlobal]);
 
   // The hang is over (landed, standing again): the foot's place goes back to the hang's own.
   useEffect(() => {
@@ -1330,13 +1345,14 @@ export const DesktopPet: React.FC = () => {
   );
   const petLink = useMemo(() => ({ onStage, onLoops, onFloorSit }), [onStage, onLoops, onFloorSit]);
 
-  // Another figure: it sits on the ground again only when its viewer says it can.
-  useEffect(() => {
+  // Reset the old model's capabilities before the new viewer's effect reports its rig,
+  // including when a cached VRM loads synchronously in that effect.
+  useLayoutEffect(() => {
+    modelRef.current = modelPath;
     behavior.setFloorSit(false);
   }, [behavior, modelPath]);
   // Each model comes back in the size it last had, with its own framing.
   useEffect(() => {
-    modelRef.current = modelPath;
     framingRef.current = framing;
     stageRef.current?.setFraming(framing);
   }, [framing, modelPath]);
@@ -1477,6 +1493,7 @@ export const DesktopPet: React.FC = () => {
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerCancel}
+        onLostPointerCapture={onLostPointerCapture}
         noModelLabel={t('pet.noModel')}
       />
       </div>

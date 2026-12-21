@@ -211,12 +211,12 @@ impl CompanionTools {
     /// Collect comprehensive system info via sysinfo
     pub fn get_system_info() -> Result<String, String> {
         let mut sys = sysinfo::System::new_all()
-            .map_err(|error| format!("Systeminformationen nicht verfügbar: {error}"))?;
+            .map_err(|error| crate::err!("backend.companion.systemInfoFailed", error = error))?;
         sys.refresh_all();
 
-        let os_name = sysinfo::System::name().unwrap_or_else(|_| "Unbekannt".to_string());
-        let os_ver = sysinfo::System::os_version().unwrap_or_else(|_| "Unbekannt".to_string());
-        let kernel = sysinfo::System::kernel_version().unwrap_or_else(|_| "Unbekannt".to_string());
+        let os_name = sysinfo::System::name().unwrap_or_else(|_| "—".to_string());
+        let os_ver = sysinfo::System::os_version().unwrap_or_else(|_| "—".to_string());
+        let kernel = sysinfo::System::kernel_version().unwrap_or_else(|_| "—".to_string());
         let host = sysinfo::System::host_name().unwrap_or_else(|_| "localhost".to_string());
         let uptime = sysinfo::System::uptime().unwrap_or_default();
         let uptime_hours = uptime / 3600;
@@ -226,14 +226,14 @@ impl CompanionTools {
         let used_mem = sys.used_memory();
         let free_mem = sys.free_memory();
         let cpus = sys.cpus();
-        let cpu_brand = cpus.first().map(|c| c.brand()).unwrap_or("Unbekannt");
+        let cpu_brand = cpus.first().map(|c| c.brand()).unwrap_or("—");
 
         let disks = sysinfo::Disks::new_with_refreshed_list()
-            .map_err(|error| format!("Laufwerksinformationen nicht verfügbar: {error}"))?;
+            .map_err(|error| crate::err!("backend.companion.diskInfoFailed", error = error))?;
         let mut disk_info = Vec::new();
         for disk in disks.iter() {
             disk_info.push(format!(
-                "- Mount: {:?} ({}) | Frei: {} von {}",
+                "- {:?} ({}): {} / {}",
                 disk.mount_point(),
                 disk.name().to_string_lossy(),
                 format_bytes(disk.available_space()),
@@ -241,33 +241,27 @@ impl CompanionTools {
             ));
         }
 
-        let mut lines = Vec::new();
-        lines.push(format!(
-            "Betriebssystem: {} {} (Kernel: {})",
-            os_name, os_ver, kernel
-        ));
-        lines.push(format!("Hostname: {}", host));
-        lines.push(format!(
-            "Laufzeit: {}h {}m ({} Sekunden)",
-            uptime_hours, uptime_mins, uptime
-        ));
-        lines.push(format!(
-            "CPU: {} ({} physische/logische Kerne)",
-            cpu_brand,
-            cpus.len()
-        ));
-        lines.push(format!(
-            "Arbeitsspeicher (RAM): {} belegt / {} gesamt ({} frei)",
-            format_bytes(used_mem),
-            format_bytes(total_mem),
-            format_bytes(free_mem)
-        ));
-        if !disk_info.is_empty() {
-            lines.push("Festplatten & Partitionen:".to_string());
-            lines.extend(disk_info);
-        }
-
-        Ok(lines.join("\n"))
+        let disks = if disk_info.is_empty() {
+            "—".to_string()
+        } else {
+            disk_info.join("\n")
+        };
+        Ok(crate::err!(
+            "backend.companion.systemInfo",
+            os = os_name,
+            version = os_ver,
+            kernel = kernel,
+            host = host,
+            hours = uptime_hours,
+            minutes = uptime_mins,
+            seconds = uptime,
+            cpu = cpu_brand,
+            cores = cpus.len(),
+            used = format_bytes(used_mem),
+            total = format_bytes(total_mem),
+            free = format_bytes(free_mem),
+            disks = disks
+        ))
     }
 
     /// Read plain text from system clipboard using arboard with CLI tool fallbacks

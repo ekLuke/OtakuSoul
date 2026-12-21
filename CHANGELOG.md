@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.8.6-beta.2]
+
+- Preserve waist and foot drag poses while the Windows mouse button stays held.
+- Relax walking fingers toward the palm and add a tray action to move the companion to the primary display.
+- Translate companion tool history and spontaneous-message settings into Italian.
+
 ## [0.8.6-beta.1]
 
 - Der signierte Windows-Updater bietet getrennte Stable- und Beta-Kanäle.
