@@ -3,11 +3,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { api } from '../services/api';
 import { LOCALES, loadLocale, t, tPlural } from '../i18n';
 import { FALLBACKS } from '../i18n/registry';
+import { italian } from './locales';
 
 afterEach(() => {
   vi.restoreAllMocks();
   delete LOCALES.pl;
   delete FALLBACKS.pl;
+  delete LOCALES.it;
+  delete FALLBACKS.it;
 });
 
 describe('languages from JSON files', () => {
@@ -27,6 +30,15 @@ describe('languages from JSON files', () => {
     delete english['nav.characters'];
     expect(t('nav.characters', 'pl')).toBe('Charaktere');
     english['nav.characters'] = kept;
+  });
+
+  it('loads the shipped Italian dictionary and displays Italian plural forms', async () => {
+    const load = vi.spyOn(api, 'loadUiLanguage').mockResolvedValue(italian);
+    await loadLocale('it', { fallback: 'en' });
+    expect(load).toHaveBeenCalledWith('it');
+    expect(t('nav.characters', 'it')).toBe('Personaggi');
+    expect(tPlural('chat.messageCount', 1, 'it')).toBe('1 messaggio');
+    expect(tPlural('chat.messageCount', 2, 'it')).toBe('2 messaggi');
   });
 
   it('keeps a loaded language until it is reread', async () => {

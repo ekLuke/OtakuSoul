@@ -65,12 +65,18 @@ jobs:
       - name: Install Frontend Dependencies
         run: npm ci
 
+      - name: Configure fork updater
+        run: node tools/configure_fork_updater.mjs --apply
+        env:
+          OTAKUSOUL_UPDATER_PUBLIC_KEY: ${{ vars.OTAKUSOUL_UPDATER_PUBLIC_KEY }}
+          OTAKUSOUL_HAS_SIGNING_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
+
       - name: Build Tauri App & Publish Release
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ vars.OTAKUSOUL_UPDATER_PUBLIC_KEY != '' && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ vars.OTAKUSOUL_UPDATER_PUBLIC_KEY != '' && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
           # Baked into the app at compile time (VRoid Hub sign-in); never in the repository.
           VROID_CLIENT_SECRET: ${{ secrets.VROID_CLIENT_SECRET }}
         with:
@@ -79,7 +85,7 @@ jobs:
           releaseBody: 'OtakuSoul Release v__VERSION__. Herunterladen und starten:\n- Windows: `OtakuSoul_..._x64-setup.exe`\n- Linux: `OtakuSoul_..._amd64.AppImage` (oder `.deb`)\n- macOS (Apple Silicon): `OtakuSoul_..._aarch64.dmg`'
           releaseDraft: false
           prerelease: false
-          includeUpdaterJson: true
+          includeUpdaterJson: ${{ vars.OTAKUSOUL_UPDATER_PUBLIC_KEY != '' }}
           args: '--bundles appimage,deb'
 
   release-windows:
@@ -109,12 +115,18 @@ jobs:
       - name: Install Frontend Dependencies
         run: npm ci
 
+      - name: Configure fork updater
+        run: node tools/configure_fork_updater.mjs --apply
+        env:
+          OTAKUSOUL_UPDATER_PUBLIC_KEY: ${{ vars.OTAKUSOUL_UPDATER_PUBLIC_KEY }}
+          OTAKUSOUL_HAS_SIGNING_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
+
       - name: Build Tauri App & Publish Release
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ vars.OTAKUSOUL_UPDATER_PUBLIC_KEY != '' && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ vars.OTAKUSOUL_UPDATER_PUBLIC_KEY != '' && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
           # Baked into the app at compile time (VRoid Hub sign-in); never in the repository.
           VROID_CLIENT_SECRET: ${{ secrets.VROID_CLIENT_SECRET }}
         with:
@@ -123,7 +135,7 @@ jobs:
           releaseBody: 'OtakuSoul Release v__VERSION__. Herunterladen und starten:\n- Windows: `OtakuSoul_..._x64-setup.exe`\n- Linux: `OtakuSoul_..._amd64.AppImage` (oder `.deb`)\n- macOS (Apple Silicon): `OtakuSoul_..._aarch64.dmg`'
           releaseDraft: false
           prerelease: false
-          includeUpdaterJson: true
+          includeUpdaterJson: ${{ vars.OTAKUSOUL_UPDATER_PUBLIC_KEY != '' }}
           args: '--bundles nsis'
 
   release-macos:
@@ -155,12 +167,18 @@ jobs:
       - name: Install Frontend Dependencies
         run: npm ci
 
+      - name: Configure fork updater
+        run: node tools/configure_fork_updater.mjs --apply
+        env:
+          OTAKUSOUL_UPDATER_PUBLIC_KEY: ${{ vars.OTAKUSOUL_UPDATER_PUBLIC_KEY }}
+          OTAKUSOUL_HAS_SIGNING_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
+
       - name: Build Tauri App & Publish Release
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ vars.OTAKUSOUL_UPDATER_PUBLIC_KEY != '' && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ vars.OTAKUSOUL_UPDATER_PUBLIC_KEY != '' && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
           # Baked into the app at compile time (VRoid Hub sign-in); never in the repository.
           VROID_CLIENT_SECRET: ${{ secrets.VROID_CLIENT_SECRET }}
           MACOSX_DEPLOYMENT_TARGET: '13.0'
@@ -170,5 +188,5 @@ jobs:
           releaseBody: 'OtakuSoul Release v__VERSION__. Herunterladen und starten:\n- Windows: `OtakuSoul_..._x64-setup.exe`\n- Linux: `OtakuSoul_..._amd64.AppImage` (oder `.deb`)\n- macOS (Apple Silicon): `OtakuSoul_..._aarch64.dmg`'
           releaseDraft: false
           prerelease: false
-          includeUpdaterJson: true
+          includeUpdaterJson: ${{ vars.OTAKUSOUL_UPDATER_PUBLIC_KEY != '' }}
           args: '--target aarch64-apple-darwin --bundles app,dmg'

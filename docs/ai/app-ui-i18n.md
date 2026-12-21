@@ -19,7 +19,7 @@
 ## Oberflächensprachen, Fehlercodes & Spieltexte
 
 - **Oberflächensprachen:** je Sprache eine JSON-Datei, damit neue Sprachen ohne neuen Build gehen. Drei Ebenen, spätere gewinnen je Schlüssel:
-  1. mitgeliefert `presets/locales/ui/{de,en,ru,ja}.json` (Japanisch seit 21.10.2026, `__meta.fallback: en`)
+  1. mitgeliefert `presets/locales/ui/{de,en,ru,ja,it}.json` (Japanisch seit 21.10.2026, `__meta.fallback: en`)
   2. Daten-Repo (`locales/ui_registry.json` + `locales/ui/<kürzel>.json`, beim Start nach `<Daten>/locales/ui-hub/`, für mitgelieferte Sprachen nur mit höherer `__meta.version`; Event `ui-languages-changed` → `refreshLanguages`)
   3. eigene Dateien in `<Daten>/locales/ui/` (Import über die Einstellungen `import_ui_language`, Entfernen `remove_ui_language` in den Papierkorb; überleben Updates).
   Import-ID: `__meta.id`, sonst Dateiname. Flache `"schlüssel": "text"`-Paare plus `__meta` (`name`, `englishName`, `author`, `version`, `fallback`); Dateiname = Sprachkürzel (`is_language_id`, `_template.json` wird ignoriert).

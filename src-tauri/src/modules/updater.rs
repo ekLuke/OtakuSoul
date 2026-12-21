@@ -2,6 +2,9 @@ use serde::{Deserialize, Serialize};
 use std::time::Duration;
 use ts_rs::TS;
 
+const FORK_RELEASE_API: &str = "https://api.github.com/repos/ekLuke/OtakuSoul/releases/latest";
+const FORK_RELEASES: &str = "https://github.com/ekLuke/OtakuSoul/releases";
+
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct UpdateInfo {
@@ -16,53 +19,54 @@ pub struct UpdateInfo {
 #[derive(Deserialize)]
 struct GitHubReleaseResponse {
     tag_name: String,
-    html_url: String,
     body: Option<String>,
     published_at: Option<String>,
 }
 
 pub async fn check_for_app_updates() -> Result<UpdateInfo, String> {
     let current_version = env!("CARGO_PKG_VERSION").to_string();
-    let url = "https://api.github.com/repos/SnowwhiteOakheart/OtakuSoul/releases/latest";
-
     let client = reqwest::Client::builder()
         .timeout(Duration::from_secs(6))
+        .redirect(reqwest::redirect::Policy::none())
         .user_agent("OtakuSoul-Desktop-App")
         .build()
         .map_err(|e| crate::err!("backend.common.httpClient", error = e))?;
 
-    let res = client.get(url).send().await;
+    let response = client
+        .get(FORK_RELEASE_API)
+        .send()
+        .await
+        .map_err(|e| crate::err!("backend.common.httpClient", error = e))?;
 
-    match res {
-        Ok(response) => {
-            if response.status().is_success()
-                && let Ok(rel) = response.json::<GitHubReleaseResponse>().await
-            {
-                let clean_tag = rel.tag_name.trim_start_matches('v').to_string();
-                let has_update = is_version_newer(&clean_tag, &current_version);
-                return Ok(UpdateInfo {
-                    current_version,
-                    latest_version: clean_tag,
-                    has_update,
-                    release_notes: rel.body,
-                    release_url: rel.html_url,
-                    published_at: rel.published_at,
-                });
-            }
-        }
-        Err(e) => {
-            tracing::warn!("Update-Prüfung fehlgeschlagen: {}", e);
-        }
+    // GitHub returns 404 when a public repository has no published release.
+    // Do not pretend the installed version is the latest when nothing was published.
+    if response.status() == reqwest::StatusCode::NOT_FOUND {
+        return Ok(UpdateInfo {
+            current_version,
+            latest_version: String::new(),
+            has_update: false,
+            release_notes: None,
+            release_url: FORK_RELEASES.to_string(),
+            published_at: None,
+        });
     }
 
-    // Fallback if no network or no release found yet
+    let release = response
+        .error_for_status()
+        .map_err(|e| crate::err!("backend.common.httpClient", error = e))?
+        .json::<GitHubReleaseResponse>()
+        .await
+        .map_err(|e| crate::err!("backend.common.httpClient", error = e))?;
+    let latest_version = release.tag_name.trim_start_matches('v').to_string();
+    let has_update = is_version_newer(&latest_version, &current_version);
+
     Ok(UpdateInfo {
-        current_version: current_version.clone(),
-        latest_version: current_version,
-        has_update: false,
-        release_notes: None,
-        release_url: "https://github.com/SnowwhiteOakheart/OtakuSoul/releases".to_string(),
-        published_at: None,
+        current_version,
+        latest_version,
+        has_update,
+        release_notes: release.body,
+        release_url: FORK_RELEASES.to_string(),
+        published_at: release.published_at,
     })
 }
 

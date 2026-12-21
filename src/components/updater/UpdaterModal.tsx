@@ -17,6 +17,8 @@ import {
 } from 'lucide-react';
 import { ModalOverlay } from '../ui/ModalOverlay';
 
+const FORK_RELEASES = 'https://github.com/ekLuke/OtakuSoul/releases';
+
 export const UpdaterModal: React.FC = () => {
   const { isUpdaterOpen, setIsUpdaterOpen, updateInfo, checkForUpdates } = useStoreFields(
     'isUpdaterOpen', 'setIsUpdaterOpen', 'updateInfo', 'checkForUpdates',
@@ -24,6 +26,7 @@ export const UpdaterModal: React.FC = () => {
   const { t, currentLanguage } = useTranslation();
 
   const [isChecking, setIsChecking] = useState(false);
+  const [checkFailed, setCheckFailed] = useState(false);
   /** Signed update from latest.json; null when none is available or the updater is unreachable. */
   const [signedUpdate, setSignedUpdate] = useState<Update | null>(null);
   const [install, setInstall] = useState<
@@ -33,7 +36,8 @@ export const UpdaterModal: React.FC = () => {
   const handleCheck = useCallback(async () => {
     setIsChecking(true);
     // Release notes come from the GitHub API; installing needs the signed manifest (latest.json).
-    const [, signed] = await Promise.all([checkForUpdates(), check().catch(() => null)]);
+    const [info, signed] = await Promise.all([checkForUpdates(), check().catch(() => null)]);
+    setCheckFailed(!info && !signed);
     setSignedUpdate(signed);
     setIsChecking(false);
   }, [checkForUpdates]);
@@ -62,25 +66,26 @@ export const UpdaterModal: React.FC = () => {
   };
 
   useEffect(() => {
-    if (isUpdaterOpen && !updateInfo) {
+    if (isUpdaterOpen) {
       // oxlint-disable-next-line react/set-state-in-effect -- Opening the modal starts its async update check state.
       handleCheck();
     }
-  }, [handleCheck, isUpdaterOpen, updateInfo]);
+  }, [handleCheck, isUpdaterOpen]);
 
   if (!isUpdaterOpen) return null;
 
   const handleOpenReleaseUrl = async () => {
-    const url = updateInfo?.release_url || 'https://github.com/SnowwhiteOakheart/OtakuSoul/releases';
     try {
-      await openUrl(url);
+      await openUrl(FORK_RELEASES);
     } catch {
-      window.open(url, '_blank');
+      window.open(FORK_RELEASES, '_blank', 'noopener,noreferrer');
     }
   };
 
-  const hasUpdate = Boolean(signedUpdate) || updateInfo?.has_update || false;
-  const latestVersion = signedUpdate?.version ?? updateInfo?.latest_version;
+  const checkedRelease = checkFailed ? null : updateInfo;
+  const hasUpdate = Boolean(signedUpdate) || checkedRelease?.has_update || false;
+  const latestVersion = signedUpdate?.version ?? checkedRelease?.latest_version;
+  const unknownStatus = isChecking || checkFailed || !latestVersion;
   const currentVersion = updateInfo?.current_version ?? signedUpdate?.currentVersion;
 
   return (
@@ -114,23 +119,32 @@ export const UpdaterModal: React.FC = () => {
             className={`p-4 rounded-xl border flex items-start gap-3.5 transition ${
               hasUpdate
                 ? 'bg-accent-950/30 border-accent-500/40'
-                : 'bg-emerald-950/20 border-emerald-500/30'
+                : unknownStatus
+                  ? 'bg-slate-950/20 border-slate-700'
+                  : 'bg-emerald-950/20 border-emerald-500/30'
             }`}
           >
             {hasUpdate ? (
               <Sparkles className="w-6 h-6 text-accent-400 shrink-0 mt-0.5 animate-pulse" />
+            ) : unknownStatus ? (
+              <Package className="w-6 h-6 text-slate-400 shrink-0 mt-0.5" />
             ) : (
               <CheckCircle2 className="w-6 h-6 text-emerald-400 shrink-0 mt-0.5" />
             )}
             <div>
               <h3 className="text-sm font-bold text-slate-100">
-                {hasUpdate ? t('updater.updateAvailable') : t('updater.upToDate')}
+                {isChecking ? t('updater.checking')
+                  : checkFailed ? t('updater.checkFailed')
+                    : !latestVersion ? t('updater.noForkRelease')
+                      : hasUpdate ? t('updater.updateAvailable') : t('updater.upToDate')}
               </h3>
-              <p className="text-xs text-slate-400 mt-1 leading-relaxed">
-                {hasUpdate
-                  ? t('updater.newVersionText', { version: latestVersion ?? '' })
-                  : t('updater.upToDateText', { version: currentVersion ?? '' })}
-              </p>
+              {!unknownStatus && (
+                <p className="text-xs text-slate-400 mt-1 leading-relaxed">
+                  {hasUpdate
+                    ? t('updater.newVersionText', { version: latestVersion ?? '' })
+                    : t('updater.upToDateText', { version: currentVersion ?? '' })}
+                </p>
+              )}
             </div>
           </div>
 
@@ -156,13 +170,13 @@ export const UpdaterModal: React.FC = () => {
           </div>
 
           {/* Release Notes */}
-          {updateInfo?.release_notes && (
+          {checkedRelease?.release_notes && (
             <div className="space-y-1.5">
               <span className="text-xs font-semibold text-slate-400 block">
                 {t('updater.releaseNotes')}:
               </span>
               <div className="bg-app border border-slate-800 rounded-xl p-3.5 max-h-40 overflow-y-auto text-xs text-slate-300 whitespace-pre-wrap leading-relaxed font-sans">
-                {updateInfo.release_notes}
+                {checkedRelease.release_notes}
               </div>
             </div>
           )}
@@ -184,10 +198,10 @@ export const UpdaterModal: React.FC = () => {
             </div>
           )}
 
-          {updateInfo?.published_at && (
+          {checkedRelease?.published_at && (
             <div className="flex items-center gap-1.5 text-xs text-slate-400">
               <Calendar className="w-3.5 h-3.5" />
-              <span>{t('updater.publishedOn', { date: new Date(updateInfo.published_at).toLocaleDateString(currentLanguage) })}</span>
+              <span>{t('updater.publishedOn', { date: new Date(checkedRelease.published_at).toLocaleDateString(currentLanguage) })}</span>
             </div>
           )}
         </div>
@@ -212,20 +226,13 @@ export const UpdaterModal: React.FC = () => {
               <Download className="w-4 h-4" />
               <span>{t('updater.installNow')}</span>
             </button>
-          ) : hasUpdate ? (
+          ) : (
             <button
               onClick={handleOpenReleaseUrl}
               className="flex items-center gap-2 px-4 py-2 rounded-xl bg-accent-600 hover:bg-accent-500 text-white text-xs font-medium shadow-md shadow-accent-600/30 transition"
             >
               <Download className="w-4 h-4" />
-              <span>{t('updater.openDownload')}</span>
-            </button>
-          ) : (
-            <button
-              onClick={() => setIsUpdaterOpen(false)}
-              className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-medium border border-slate-700 transition"
-            >
-              {t('common.close')}
+              <span>{t('updater.openForkReleases')}</span>
             </button>
           )}
         </div>

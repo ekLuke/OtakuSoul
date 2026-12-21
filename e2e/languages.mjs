@@ -14,6 +14,9 @@ import { launch, screenshotDir } from './harness.mjs';
     await browser.$('button*=English').click();
     await browser.$('button=Characters').waitForExist({ timeout: 5000 });
     await browser.saveScreenshot(path.join(screenshotDir, '29-sprache-englisch.png'));
+    await browser.$('button*=Italiano').click();
+    await browser.$('button=Personaggi').waitForExist({ timeout: 5000 });
+    await browser.$('button=Impostazioni').waitForExist({ timeout: 5000 });
     console.log('Sprachen: Russisch beim Start, Wechsel zu Englisch bestanden.');
   } finally {
     await close();

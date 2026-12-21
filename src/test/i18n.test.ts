@@ -1,15 +1,18 @@
 import { describe, it, expect } from 'vitest';
-import { LOCALES, t, SupportedLanguage } from '../i18n';
+import { LOCALES, t, type SupportedLanguage } from '../i18n';
+import { italian } from './locales';
+import { SHIPPED_LANGUAGES } from '../i18n/registry';
 
 describe('i18n', () => {
-  const languages = Object.keys(LOCALES) as SupportedLanguage[];
+  const dictionaries: typeof LOCALES = { ...LOCALES, it: italian };
+  const languages = Object.keys(dictionaries) as SupportedLanguage[];
 
   it('has a non-empty translation for every key in every language', () => {
     const keys = Object.keys(LOCALES.de);
     expect(keys.length).toBeGreaterThan(30);
     for (const lang of languages) {
       for (const key of keys) {
-        const text = (LOCALES[lang] as Record<string, string>)[key];
+        const text = (dictionaries[lang] as Record<string, string>)[key];
         expect(text?.trim(), `"${key}" is empty in "${lang}"`).toBeTruthy();
       }
     }
@@ -19,7 +22,7 @@ describe('i18n', () => {
     const placeholders = (text: string) => (text.match(/\{\{\w+\}\}/g) ?? []).sort().join(',');
     for (const [key, text] of Object.entries(LOCALES.de)) {
       for (const lang of languages) {
-        const translated = (LOCALES[lang] as Record<string, string>)[key] ?? '';
+        const translated = (dictionaries[lang] as Record<string, string>)[key] ?? '';
         expect(placeholders(translated), `placeholders of "${key}" in "${lang}"`).toBe(placeholders(text));
       }
     }
@@ -29,6 +32,12 @@ describe('i18n', () => {
     expect(t('nav.characters', 'de')).toBe('Charaktere');
     expect(t('nav.characters', 'en')).toBe('Characters');
     expect(t('nav.characters', 'ru')).toBe('Персонажи');
+  });
+
+  it('lists Italian as a shipped interface language', () => {
+    expect(SHIPPED_LANGUAGES).toContainEqual(expect.objectContaining({ id: 'it', name: 'Italiano', custom: false }));
+    expect(italian['nav.settings']).toBe('Impostazioni');
+    expect(italian['tray.quit']).toBe('Esci');
   });
 
   it('interpolates placeholders', () => {
