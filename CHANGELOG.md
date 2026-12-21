@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.8.6-beta.1]
+
+- Der signierte Windows-Updater bietet getrennte Stable- und Beta-Kanäle.
+
 ## [0.8.5]
 
 ### Neu

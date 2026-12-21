@@ -76,30 +76,20 @@ pub async fn check_for_app_updates() -> Result<UpdateInfo, String> {
 }
 
 fn is_version_newer(latest: &str, current: &str) -> bool {
-    let parse_semver = |s: &str| -> Vec<u32> {
-        s.split('.')
-            .map(|part| {
-                part.chars()
-                    .take_while(|c| c.is_ascii_digit())
-                    .collect::<String>()
-            })
-            .filter_map(|part| part.parse::<u32>().ok())
-            .collect()
+    let (Ok(latest), Ok(current)) = (semver::Version::parse(latest), semver::Version::parse(current)) else {
+        return false;
     };
+    latest.cmp_precedence(&current).is_gt()
+}
 
-    let l = parse_semver(latest);
-    let c = parse_semver(current);
+#[cfg(test)]
+mod tests {
+    use super::is_version_newer;
 
-    if l.len() >= 3 && c.len() >= 3 {
-        if l[0] > c[0] {
-            return true;
-        }
-        if l[0] == c[0] && l[1] > c[1] {
-            return true;
-        }
-        if l[0] == c[0] && l[1] == c[1] && l[2] > c[2] {
-            return true;
-        }
+    #[test]
+    fn stable_with_the_same_core_is_newer_than_beta_but_previous_stable_is_not() {
+        assert!(is_version_newer("0.8.7", "0.8.7-beta.2"));
+        assert!(!is_version_newer("0.8.6", "0.8.7-beta.2"));
+        assert!(!is_version_newer("0.8.7-beta.1", "0.8.7"));
     }
-    false
 }

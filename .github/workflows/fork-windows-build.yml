@@ -5,6 +5,7 @@ on:
       - fork/italiano-windows-updater
     tags:
       - otaku-win-v*
+      - otaku-win-beta-v*
 permissions:
   contents: read
 jobs:
@@ -37,7 +38,9 @@ jobs:
           OTAKUSOUL_HAS_SIGNING_KEY: ${{ secrets.OTAKUSOUL_FORK_SIGNING_PRIVATE_KEY != '' && secrets.OTAKUSOUL_FORK_SIGNING_PRIVATE_KEY_PASSWORD != '' }}
         run: |
           $version = (Get-Content -Raw package.json | ConvertFrom-Json).version
-          if ($version -notmatch '^\d+\.\d+\.\d+$' -or $env:GITHUB_REF_NAME -cne "otaku-win-v$version") { throw 'Release tag and installer version do not match.' }
+          $stable = $version -match '^\d+\.\d+\.\d+$' -and $env:GITHUB_REF_NAME -ceq "otaku-win-v$version"
+          $beta = $version -match '^\d+\.\d+\.\d+-beta\.(0|[1-9]\d*)$' -and $env:GITHUB_REF_NAME -ceq "otaku-win-beta-v$version"
+          if (-not ($stable -or $beta)) { throw 'Release tag, channel and installer version do not match.' }
           if (-not $env:OTAKUSOUL_UPDATER_PUBLIC_KEY -or $env:OTAKUSOUL_HAS_SIGNING_KEY -ne 'true') { throw 'Fork signing inputs are missing.' }
           node tools/configure_fork_updater.mjs --apply
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -90,7 +93,7 @@ jobs:
         with:
           name: otakusoul-windows-x64-nsis
           path: release-files
-      - name: Publish stable release and signed manifest
+      - name: Publish verified release and signed manifest
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -100,5 +103,21 @@ jobs:
           sha256sum --check SHA256SUMS.txt
           installer=( *-setup.exe )
           [[ ${#installer[@]} == 1 && -s "${installer[0]}" && -s "${installer[0]}.sig" && -s latest.json ]]
-          version="${GITHUB_REF_NAME#otaku-win-v}"
-          gh release create "$GITHUB_REF_NAME" "${installer[0]}" "${installer[0]}.sig" SHA256SUMS.txt latest.json             --repo ekLuke/OtakuSoul --verify-tag --latest             --title "OtakuSoul $version · Windows stabile"             --notes "Prima installazione: usa il file .exe. Gli aggiornamenti firmati successivi si installano dal menu Aggiornamenti. Questa build include italiano e le correzioni dell’avatar disponibili nel fork."
+          case "$GITHUB_REF_NAME" in
+            otaku-win-beta-v*)
+              version="${GITHUB_REF_NAME#otaku-win-beta-v}"
+              channel="Beta"
+              release_flags=( --prerelease --latest=false )
+              notes="Build di prova. Per ricevere le beta dall’app, scegli il canale Beta in Aggiornamenti."
+              ;;
+            otaku-win-v*)
+              version="${GITHUB_REF_NAME#otaku-win-v}"
+              channel="Stabile"
+              release_flags=( --latest )
+              notes="Aggiorna dall’app se la versione installata supporta già gli aggiornamenti firmati del fork. Alla prima installazione usa il file .exe."
+              ;;
+            *) exit 2 ;;
+          esac
+          gh release create "$GITHUB_REF_NAME" "${installer[0]}" "${installer[0]}.sig" SHA256SUMS.txt latest.json \
+            --repo ekLuke/OtakuSoul --verify-tag "${release_flags[@]}" \
+            --title "OtakuSoul $version · Windows $channel" --notes "$notes"

@@ -26,3 +26,12 @@ test('rejects mismatched tags, injected paths, and an absent or malformed signat
     assert.throws(() => forkUpdateManifest({ ...build, ...bad }));
   }
 });
+
+test('keeps numbered Beta manifests on their exact prerelease tag', () => {
+  const version = '0.8.7-beta.2';
+  const tag = 'otaku-win-beta-v0.8.7-beta.2';
+  const beta = forkUpdateManifest({ ...build, version, tag });
+  assert.equal(beta.version, version);
+  assert.match(beta.platforms['windows-x86_64'].url, /\/otaku-win-beta-v0\.8\.7-beta\.2\//);
+  assert.throws(() => forkUpdateManifest({ ...build, version, tag: 'otaku-win-v0.8.7-beta.2' }));
+});

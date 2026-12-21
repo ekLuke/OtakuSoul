@@ -16,8 +16,8 @@ const args = process.argv.slice(2);
 const dryRun = args.includes('--dry-run');
 const next = args.find((a) => !a.startsWith('--'));
 
-if (!next || !/^\d+\.\d+\.\d+$/.test(next)) {
-  console.error('Aufruf: npm run version:bump -- X.Y.Z [--dry-run]');
+if (!next || !/^\d+\.\d+\.\d+(?:-beta\.(?:0|[1-9]\d*))?$/.test(next)) {
+  console.error('Aufruf: npm run version:bump -- X.Y.Z[-beta.N] [--dry-run]');
   process.exit(2);
 }
 
@@ -64,7 +64,7 @@ edit('src-tauri/Cargo.toml', [[new RegExp(`^(version = )"${cur}"`, 'm'), `$1"${n
 edit('Cargo.lock', [[new RegExp(`(name = "otakusoul"\\r?\\nversion = )"${cur}"`), `$1"${next}"`]]);
 edit('src-tauri/tauri.conf.json', [[new RegExp(`("version": )"${cur}"`), `$1"${next}"`]]);
 edit('packaging/aur/PKGBUILD', [
-  [new RegExp(`^pkgver=${cur}$`, 'm'), `pkgver=${next}`],
+  [new RegExp(`^pkgver=${esc(current.replace('-', '_'))}$`, 'm'), `pkgver=${next.replace('-', '_')}`],
   [/^pkgrel=\d+$/m, 'pkgrel=1'],
 ]);
 for (const file of readdirSync(join(root, 'presets/locales/ui')).filter((f) => f.endsWith('.json'))) {

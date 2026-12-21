@@ -4096,7 +4096,7 @@ dependencies = [
 
 [[package]]
 name = "otakusoul"
-version = "0.8.5"
+version = "0.8.6-beta.1"
 dependencies = [
  "arboard",
  "ash",
@@ -4132,6 +4132,7 @@ dependencies = [
  "ring",
  "rusqlite",
  "schemars 1.2.3",
+ "semver",
  "serde",
  "serde_json",
  "sha2",

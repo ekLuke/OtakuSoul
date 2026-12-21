@@ -3,9 +3,9 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 export function forkUpdateManifest({ version, tag, installer, signature, publishedAt }) {
-  if (!/^\d+\.\d+\.\d+$/.test(version) || tag !== `otaku-win-v${version}`) {
-    throw new Error('Release tag does not match the stable Windows build.');
-  }
+  const stable = /^\d+\.\d+\.\d+$/.test(version) && tag === `otaku-win-v${version}`;
+  const beta = /^\d+\.\d+\.\d+-beta\.(0|[1-9]\d*)$/.test(version) && tag === `otaku-win-beta-v${version}`;
+  if (!stable && !beta) throw new Error('Release tag does not match the Windows build and channel.');
   if (!/^[\w.-]+-setup\.exe$/i.test(installer)) throw new Error('Invalid NSIS asset name.');
   // Tauri writes a base64-encoded minisign signature; the client verifies it cryptographically.
   const sig = signature.trim();
@@ -15,7 +15,7 @@ export function forkUpdateManifest({ version, tag, installer, signature, publish
   return {
     version,
     pub_date: publishedAt,
-    notes: 'Aggiornamento stabile di OtakuSoul per Windows.',
+    notes: beta ? 'Aggiornamento Beta di OtakuSoul per Windows.' : 'Aggiornamento stabile di OtakuSoul per Windows.',
     platforms: {
       'windows-x86_64': {
         signature: sig,

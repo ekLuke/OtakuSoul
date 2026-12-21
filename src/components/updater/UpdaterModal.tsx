@@ -1,11 +1,13 @@
-import React, { useCallback, useState, useEffect } from 'react';
+import React, { useCallback, useState, useEffect, useRef } from 'react';
 import { useStoreFields } from '../../store/useAppStore';
 import { useTranslation } from '../../i18n';
 import { openUrl } from '@tauri-apps/plugin-opener';
-import { check, type Update } from '@tauri-apps/plugin-updater';
+import { invoke } from '@tauri-apps/api/core';
+import { check, Update } from '@tauri-apps/plugin-updater';
 import { relaunch } from '@tauri-apps/plugin-process';
 import { api } from '../../services/api';
 import { errorMessage } from '../../utils/errors';
+import type { UpdateInfo } from '../../types';
 import {
   X,
   RefreshCw,
@@ -18,29 +20,75 @@ import {
 import { ModalOverlay } from '../ui/ModalOverlay';
 
 const FORK_RELEASES = 'https://github.com/ekLuke/OtakuSoul/releases';
+const CHANNEL_KEY = 'otakusoul.updateChannel';
+type UpdateChannel = 'stable' | 'beta';
+type CheckResult = { info: UpdateInfo | null; signed: Update | null };
+type BetaCheck = { info: UpdateInfo; signedUpdate: ConstructorParameters<typeof Update>[0] | null };
+
+function loadChannel(): UpdateChannel {
+  try {
+    return localStorage.getItem(CHANNEL_KEY) === 'beta' ? 'beta' : 'stable';
+  } catch {
+    return 'stable';
+  }
+}
 
 export const UpdaterModal: React.FC = () => {
-  const { isUpdaterOpen, setIsUpdaterOpen, updateInfo, checkForUpdates } = useStoreFields(
-    'isUpdaterOpen', 'setIsUpdaterOpen', 'updateInfo', 'checkForUpdates',
+  const { isUpdaterOpen, setIsUpdaterOpen, checkForUpdates } = useStoreFields(
+    'isUpdaterOpen', 'setIsUpdaterOpen', 'checkForUpdates',
   );
   const { t, currentLanguage } = useTranslation();
 
   const [isChecking, setIsChecking] = useState(false);
-  const [checkFailed, setCheckFailed] = useState(false);
-  /** Signed update from latest.json; null when none is available or the updater is unreachable. */
-  const [signedUpdate, setSignedUpdate] = useState<Update | null>(null);
+  const [channel, setChannel] = useState<UpdateChannel>(loadChannel);
+  const [result, setResult] = useState<CheckResult | null>(null);
+  const checkId = useRef(0);
+  const signedUpdate = result?.signed ?? null;
+  const updateInfo = result?.info ?? null;
+  const checkFailed = result !== null && !updateInfo && !signedUpdate;
   const [install, setInstall] = useState<
     { phase: 'idle' } | { phase: 'downloading'; percent: number | null } | { phase: 'restarting' } | { phase: 'failed'; error: string }
   >({ phase: 'idle' });
 
   const handleCheck = useCallback(async () => {
+    const id = ++checkId.current;
     setIsChecking(true);
-    // Release notes come from the GitHub API; installing needs the signed manifest (latest.json).
-    const [info, signed] = await Promise.all([checkForUpdates(), check().catch(() => null)]);
-    setCheckFailed(!info && !signed);
-    setSignedUpdate(signed);
+    setResult(null);
+    let next: CheckResult;
+    if (channel === 'beta') {
+      // The native command constructs a validated fork URL and returns a Tauri update resource.
+      const beta = await invoke<BetaCheck>('check_fork_beta_updates').catch(() => null);
+      next = { info: beta?.info ?? null, signed: beta?.signedUpdate ? new Update(beta.signedUpdate) : null };
+    } else {
+      const [info, signed] = await Promise.all([checkForUpdates(), check().catch(() => null)]);
+      next = { info, signed };
+    }
+    if (id !== checkId.current) {
+      void next.signed?.close().catch(() => {});
+      return;
+    }
+    setResult(next);
     setIsChecking(false);
-  }, [checkForUpdates]);
+  }, [channel, checkForUpdates]);
+
+  const changeChannel = (next: UpdateChannel) => {
+    if (next === channel) return;
+    // In-flight checks can't reintroduce a button for the previously selected channel.
+    checkId.current += 1;
+    setResult(null);
+    setIsChecking(true);
+    setInstall({ phase: 'idle' });
+    setChannel(next);
+    try {
+      localStorage.setItem(CHANNEL_KEY, next);
+    } catch {
+      // The choice works for this session even if storage is unavailable.
+    }
+  };
+
+  useEffect(() => () => {
+    void signedUpdate?.close().catch(() => {});
+  }, [signedUpdate]);
 
   const handleInstall = async () => {
     if (!signedUpdate) return;
@@ -68,8 +116,9 @@ export const UpdaterModal: React.FC = () => {
   useEffect(() => {
     if (isUpdaterOpen) {
       // oxlint-disable-next-line react/set-state-in-effect -- Opening the modal starts its async update check state.
-      handleCheck();
+      void handleCheck();
     }
+    return () => { checkId.current += 1; };
   }, [handleCheck, isUpdaterOpen]);
 
   if (!isUpdaterOpen) return null;
@@ -82,7 +131,8 @@ export const UpdaterModal: React.FC = () => {
     }
   };
 
-  const checkedRelease = checkFailed ? null : updateInfo;
+  const checkedRelease = updateInfo;
+  const installing = install.phase === 'downloading' || install.phase === 'restarting';
   const hasUpdate = Boolean(signedUpdate) || checkedRelease?.has_update || false;
   const latestVersion = signedUpdate?.version ?? checkedRelease?.latest_version;
   const unknownStatus = isChecking || checkFailed || !latestVersion;
@@ -114,6 +164,19 @@ export const UpdaterModal: React.FC = () => {
 
         {/* Content */}
         <div className="p-6 space-y-5 text-sm">
+          <label className="flex items-center justify-between gap-3 text-xs text-slate-300">
+            {t('updater.channel')}
+            <select
+              value={channel}
+              onChange={(event) => changeChannel(event.target.value === 'beta' ? 'beta' : 'stable')}
+              disabled={installing}
+              className="rounded-lg border border-slate-700 bg-app px-2 py-1.5 text-slate-100"
+            >
+              <option value="stable">{t('updater.channelStable')}</option>
+              <option value="beta">{t('updater.channelBeta')}</option>
+            </select>
+          </label>
+          <p className="text-xs text-slate-400">{t('updater.channelHint')}</p>
           {/* Status Card */}
           <div
             className={`p-4 rounded-xl border flex items-start gap-3.5 transition ${
@@ -210,7 +273,7 @@ export const UpdaterModal: React.FC = () => {
         <div className="px-6 py-4 bg-app/70 border-t border-slate-800 flex items-center justify-between">
           <button
             onClick={handleCheck}
-            disabled={isChecking}
+            disabled={isChecking || installing}
             className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium border border-slate-700 transition"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${isChecking ? 'animate-spin' : ''}`} />
@@ -220,7 +283,7 @@ export const UpdaterModal: React.FC = () => {
           {signedUpdate ? (
             <button
               onClick={() => void handleInstall()}
-              disabled={install.phase === 'downloading' || install.phase === 'restarting'}
+              disabled={isChecking || installing}
               className="flex items-center gap-2 px-4 py-2 rounded-xl bg-accent-600 hover:bg-accent-500 disabled:opacity-50 text-white text-xs font-medium shadow-md shadow-accent-600/30 transition"
             >
               <Download className="w-4 h-4" />

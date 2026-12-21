@@ -172,6 +172,13 @@ pub async fn check_for_updates() -> Result<crate::modules::updater::UpdateInfo, 
     crate::modules::updater::check_for_app_updates().await
 }
 
+#[tauri::command]
+pub async fn check_fork_beta_updates(
+    webview: tauri::Webview,
+) -> Result<crate::modules::updater_channels::BetaCheck, String> {
+    crate::modules::updater_channels::check_beta(webview).await
+}
+
 /// Writes a warning or error from the frontend (console, uncaught errors) into the app log.
 #[tauri::command]
 pub fn log_frontend(level: String, message: String) {
