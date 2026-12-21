@@ -35,7 +35,7 @@ export const CharacterEditorModal = ({
   onClose,
   onSaved,
 }: CharacterEditorModalProps) => {
-  const { t, tOptional, tPlural } = useTranslation();
+  const { t, tPlural, currentLanguage } = useTranslation();
   const fieldId = useId();
   const { refreshCharacters, allLorebooks, scannedVrms, scannedLive2ds } = useStoreFields(
     'refreshCharacters', 'allLorebooks', 'scannedVrms', 'scannedLive2ds',
@@ -91,7 +91,7 @@ export const CharacterEditorModal = ({
   // Voice for VoiceDesign and OpenAI TTS (`extensions.otakusoul_voice`), used while the character has no own one.
   const [voiceDescription, setVoiceDescription] = useState(cardVoiceDescription(character));
   const [sourceLanguage, setSourceLanguage] = useState<string>(
-    (character?.card.data.extensions?.[I18N_EXTENSION] as Record<string, unknown>)?.source_language as string || 'de'
+    (character?.card.data.extensions?.[I18N_EXTENSION] as Record<string, unknown>)?.source_language as string || (character ? 'de' : currentLanguage)
   );
   const [translations, setTranslations] = useState<Record<string, Record<string, string>>>(
     (character?.card.data.extensions?.[I18N_EXTENSION] as Record<string, unknown>)?.translations as Record<string, Record<string, string>> || {}
@@ -353,7 +353,7 @@ export const CharacterEditorModal = ({
             }`}
           >
             <Globe className="w-3.5 h-3.5" />
-            <span>{tOptional('editor.tabI18n', 'Übersetzungen')}</span>
+            <span>{t('editor.tabI18n')}</span>
           </button>
           <button
             role="tab"

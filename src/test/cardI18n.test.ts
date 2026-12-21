@@ -46,6 +46,8 @@ describe('card translations', () => {
   it('maps reply language names to codes', () => {
     expect(languageCode('Deutsch')).toBe('de');
     expect(languageCode('Русский')).toBe('ru');
+    expect(languageCode('Italiano')).toBe('it');
+    expect(languageCode(' Italian ')).toBe('it');
     expect(languageCode('en')).toBe('en');
   });
 

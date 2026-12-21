@@ -27,7 +27,7 @@ import type { PlanStep } from './petPlans';
 import type { PeerReport } from './petSocial';
 import type { PetPlanKind } from './petPlans';
 import { bubbleSide, type BubbleSide, type PetBehavior, type PetSeat } from '../petBehavior';
-import { edgeCorner, planJump, rampWalk, stepBody, throwVelocity, walkArea, type Body, type Platform, type Rect } from '../petPhysics';
+import { LANDING_GRACE, edgeCorner, planJump, rampWalk, restingMonitorX, settleMonitorX, stepBody, throwVelocity, walkArea, type Body, type Platform, type Rect } from '../petPhysics';
 import {
   AREA_REFRESH_MS,
   COME_NEAR_PX,
@@ -306,6 +306,7 @@ export function usePetWindowPhysics({
       void syncWindow()
         .catch(() => {})
         .finally(() => {
+          if (drag.current !== dragging) return;
           if (body.current) {
             body.current.vx = speed.vx;
             body.current.vy = speed.vy;
@@ -317,12 +318,17 @@ export function usePetWindowPhysics({
     [behavior, syncWindow],
   );
 
+  const cancelDrag = useCallback(() => finishDrag(false), [finishDrag]);
+
   // Desktop physics: falling to the floor above the taskbar, walking, turning at the walls.
   useEffect(() => {
     let last = performance.now();
     const started = last;
     let moving = false;
     let jumpCheck = 0;
+    // A very narrow ledge at a seam has no safe seat on either monitor. Let the pet
+    // fall past the ledge instead of landing on it again in the very next physics tick.
+    let releasedSupport: string | null = null;
     // The edge seat's sink follows the same timeline as the figure sitting down (`sitTimeline.ts`).
     const sinkEase = new SeatEase();
     const height = () => windowSize.current.height;
@@ -354,6 +360,15 @@ export function usePetWindowPhysics({
       // The last move is still on its way (one `setPosition` at a time).
       if (moving) return;
       gait = rampWalk(gait, walkDirection.current, dt);
+      const settling = walkDirection.current === 0 && gait === 0 && peekRef.current === 0;
+      // Drop the one-platform exclusion after going below the landing tolerance,
+      // or as soon as the pet deliberately walks again.
+      const releasedEdge = releasedSupport === null ? undefined : platforms.current.find((p) => p.id === releasedSupport);
+      if (!settling || !releasedEdge || current.y + height() > releasedEdge.y + LANDING_GRACE * monitorScale.current) {
+        releasedSupport = null;
+      }
+      const activePlatforms = releasedSupport === null
+        ? platforms.current : platforms.current.filter((p) => p.id !== releasedSupport);
       const result = stepBody(
         current,
         windowSize.current,
@@ -361,10 +376,26 @@ export function usePetWindowPhysics({
         dt,
         gait,
         monitorScale.current,
-        platforms.current,
+        activePlatforms,
         prefsRef.current.rideWindows,
         { keepInside: peekRef.current === 0, peek: peekRef.current, ledges: true },
       );
+      if (settling && result.grounded && !result.onLedge) {
+        const { body: next } = result;
+        const target = restingMonitorX(next, windowSize.current, monitors.current, monitorScale.current);
+        if (target) {
+          next.x = settleMonitorX(next.x, target.x, height(), dt);
+          if (target.releaseSupport) {
+            releasedSupport = next.support;
+            next.support = null;
+            next.edge = null;
+            result.grounded = false;
+            result.landed = false;
+          }
+        } else {
+          releasedSupport = null;
+        }
+      }
       // Caught a window's edge in the air: it hangs, then climbs up (before the landing logic).
       if (result.caught) behavior.setLedge(true, now);
       if (result.climbed) behavior.setLedge(false, now);
@@ -389,6 +420,7 @@ export function usePetWindowPhysics({
           windowSize.current,
           walkArea(monitors.current, result.body.x + windowSize.current.width / 2, area.current),
           monitorScale.current,
+          monitors.current,
         ),
       );
       // About once a second: is a window's edge within jumping reach?
@@ -538,6 +570,13 @@ export function usePetWindowPhysics({
             const maxY = Math.max(field.y, field.y + field.height - size.height * scale);
             x = Math.round(Math.max(field.x, Math.min(maxX, x)));
             y = Math.round(Math.max(field.y, Math.min(maxY, y)));
+            const rest = restingMonitorX(
+              { x, y, vy: 0, support: null, edge: null },
+              { width: size.width * scale, height: size.height * scale },
+              monitors.current,
+              scale,
+            );
+            if (rest) x = Math.round(rest.x);
           }
           await within(win.setSize(new LogicalSize(size.width, size.height)));
           await within(win.setPosition(new PhysicalPosition(x, y)));
@@ -630,6 +669,14 @@ export function usePetWindowPhysics({
     walkDirection.current = dir;
   }, []);
 
+  const restStepDirection = useCallback((): -1 | 0 | 1 => {
+    const current = body.current;
+    if (!prefsRef.current.physics || !current || current.ledge || drag.current || held.current || peekRef.current !== 0) return 0;
+    const target = restingMonitorX(current, windowSize.current, monitors.current, monitorScale.current);
+    const delta = target ? target.x - current.x : 0;
+    return delta < 0 ? -1 : delta > 0 ? 1 : 0;
+  }, [peekRef, prefsRef]);
+
   const readBubbleSide = useCallback(async (): Promise<BubbleSide | null> => {
     await (body.current && area.current ? Promise.resolve() : syncWindow()).catch(() => {});
     const current = body.current;
@@ -702,11 +749,13 @@ export function usePetWindowPhysics({
   return {
     syncWindow,
     beginDrag,
+    cancelDrag,
     settleDrag,
     trackWindowMoved,
     recordCursorMove,
     setPlatforms,
     setWalkDirection,
+    restStepDirection,
     place: standingAt,
     setPeer,
     setSpot,

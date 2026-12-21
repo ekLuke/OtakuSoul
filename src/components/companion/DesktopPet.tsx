@@ -292,6 +292,7 @@ export const DesktopPet: React.FC = () => {
   const awayRef = useRef(away);
   /** The pointer was on the figure's pixels at the last look (not on an empty part of the window). */
   const onFigureRef = useRef(false);
+  const cursorProbeEpoch = useRef(0);
   /** Last word from the backend whether clicks may go through (false: Wayland session). */
   const throughRef = useRef(true);
   const stageRef = useRef<PetFigure | null>(null);
@@ -312,11 +313,13 @@ export const DesktopPet: React.FC = () => {
   const {
     syncWindow,
     beginDrag,
+    cancelDrag,
     settleDrag,
     trackWindowMoved,
     recordCursorMove,
     setPlatforms,
     setWalkDirection,
+    restStepDirection,
     place,
     setPeer,
     setSpot,
@@ -664,7 +667,14 @@ export const DesktopPet: React.FC = () => {
       settleDrag(now);
       if (awayRef.current) return;
       behavior.setDrive({ ...driveRef.current, night: isNightHour(new Date().getHours()) });
-      const { frame, cues } = behavior.tick(now);
+      const { frame: requestedFrame, cues } = behavior.tick(now);
+      // The physical last step off a monitor seam is still transit, not a seat.
+      // Keep the visual walking pose until the whole figure fits without changing the route.
+      const nudge = requestedFrame.mode === 'sitting' || requestedFrame.seat ? restStepDirection() : 0;
+      const frame = nudge ? {
+        ...requestedFrame, mode: 'walking' as const, loop: 'walk' as const,
+        seat: null, seatPose: null, turn: nudge * 0.45,
+      } : requestedFrame;
       applyFrame(frame);
       soundFrame(frame, now);
       lifeRef.current.settled(frame.mode);
@@ -679,7 +689,7 @@ export const DesktopPet: React.FC = () => {
       const walkingNow = frame.walk !== 0 && frame.mode === 'walking' && prefsRef.current.traces;
       const placedNow = windowAt();
       setPrints((was) => stepFootprints(was, placedNow, now, walkingNow, window.innerWidth));
-      setWalkDirection(frame.walk * frame.pace);
+      setWalkDirection(requestedFrame.walk * requestedFrame.pace);
       gazeOverride.current = frame.gaze;
       const stage = stageRef.current;
       stage?.setTurn(frame.turn);
@@ -747,7 +757,7 @@ export const DesktopPet: React.FC = () => {
       }
     }, BEHAVIOR_TICK_MS);
     return () => window.clearInterval(timer);
-  }, [behavior, attention, say, playLocalGesture, startJump, scout, walkTo, leapTo, settleDrag, setWalkDirection, onPeerCue, askRemark, comeHere, kickSupport, headEnd, windowAt, applyFrame, soundFrame, ballTick, onBallCue]);
+  }, [behavior, attention, say, playLocalGesture, startJump, scout, walkTo, leapTo, settleDrag, setWalkDirection, restStepDirection, onPeerCue, askRemark, comeHere, kickSupport, headEnd, windowAt, applyFrame, soundFrame, ballTick, onBallCue]);
 
   // State, voice and pointer from the main window and the backend.
   useEffect(() => {
@@ -913,6 +923,7 @@ export const DesktopPet: React.FC = () => {
         applyTestHang(payload, behavior, () => stageRef.current, framingRef.current);
       }),
       listenOwn<PetCursor>(PET_CURSOR_EVENT, ({ payload: { x, y, inside, button, through, gx, gy, t: polledAt } }) => {
+        const probeEpoch = ++cursorProbeEpoch.current;
         throughRef.current = through !== false;
         recordCursorMove(gx, gy, button, polledAt);
         // Held by a foot, the window follows the pointer until the button is let go.
@@ -997,6 +1008,8 @@ export const DesktopPet: React.FC = () => {
         const held = spreadRef.current;
         const shift = held ? (w - held.baseWidth) / 2 : 0;
         stage.probe(x - shift, sittingRef.current ? y - h * SIT_DROP : y, (hit) => {
+          // A deferred hit test must not undo newer click-through or menu decisions.
+          if (probeEpoch !== cursorProbeEpoch.current || stage !== stageRef.current || awayRef.current) return;
           onFigureRef.current = hit;
           if (through !== false) setIgnore(!hit);
         });
@@ -1229,7 +1242,7 @@ export const DesktopPet: React.FC = () => {
     alarmHeldRef.current = overlay !== null || hideGame.vanished || thinking;
   }, [overlay, hideGame.vanished, thinking]);
 
-  const { onPointerDown, onPointerMove, onPointerUp } = usePetPointer({
+  const { onPointerDown, onPointerMove, onPointerUp, onPointerCancel } = usePetPointer({
     behavior,
     t,
     say,
@@ -1249,6 +1262,7 @@ export const DesktopPet: React.FC = () => {
     peeking: () => peekRef.current !== 0,
     endPeek,
     beginDrag,
+    cancelDrag,
     hasFood,
     eatFood,
     setHeld: (held) => {
@@ -1462,6 +1476,7 @@ export const DesktopPet: React.FC = () => {
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
+        onPointerCancel={onPointerCancel}
         noModelLabel={t('pet.noModel')}
       />
       </div>

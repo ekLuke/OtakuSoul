@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { seededRandom } from '../games/types';
-import { THINGS, QUESTIONS, answer, wordLang } from '../games/words/things';
+import { THINGS, QUESTIONS, WORD_LANGS, answer, wordLang } from '../games/words/things';
 import { firstLetter, lastLetter, normalize } from '../games/words/letters';
 import { countries } from '../games/words/countries';
 import { MAX_QUESTIONS, ask, guess, reply, startCharacterGuesses, startYouGuess, thingById } from '../games/words/whoAmI';
@@ -10,9 +10,9 @@ import { characterAnswers, judge, playableLetters, scoreAll, total } from '../ga
 const strong = { skill: 1, risk: 0 };
 
 describe('word list', () => {
-  it('every thing has a name in all four languages and ids are unique', () => {
+  it('every thing has a name in all supported languages and ids are unique', () => {
     expect(new Set(THINGS.map((t) => t.id)).size).toBe(THINGS.length);
-    for (const thing of THINGS) for (const lang of ['de', 'en', 'ru', 'ja'] as const) expect(thing.names[lang].trim()).not.toBe('');
+    for (const thing of THINGS) for (const lang of WORD_LANGS) expect(thing.names[lang].trim()).not.toBe('');
   });
 
   it('things can be told apart by the questions (few share all answers)', () => {
@@ -39,11 +39,17 @@ describe('word list', () => {
     expect(firstLetter('日本', 'ja')).toBeNull();
     expect(wordLang('pl')).toBe('en');
     expect(wordLang('ja-JP')).toBe('ja');
+    expect(wordLang('it-IT')).toBe('it');
   });
 
   it('country names come from the system for each language', () => {
-    for (const lang of ['de', 'en', 'ru', 'ja'] as const) expect(countries(lang).length).toBeGreaterThan(lang === 'ja' ? 100 : 180);
+    for (const lang of WORD_LANGS) expect(countries(lang).length).toBeGreaterThan(lang === 'ja' ? 100 : 180);
     expect(countries('de').some((c) => c.name === 'Deutschland')).toBe(true);
+    expect(countries('it').find((c) => c.code === 'DE')?.name).toBe('Germania');
+    expect(thingById('cat')?.names.it).toBe('gatto');
+    expect(judge('animal', 'it', 'g', 'gatto')).toBe('ok');
+    expect(judge('food', 'it', 'm', 'mela')).toBe('ok');
+    expect(playableLetters('it')).toContain('m');
     // Japanese keeps only names in kana; brackets are dropped.
     expect(countries('ja').every((c) => /^[\u3041-\u3096\u30a1-\u30fa\u30fc\u30fb\s]+$/.test(c.name))).toBe(true);
     expect(countries('en').every((c) => !c.name.includes('('))).toBe(true);
@@ -162,7 +168,7 @@ describe('word chain with countries', () => {
 
   it('the character never opens with a word that leaves you nothing to say', () => {
     const random = seededRandom(3);
-    for (const lang of ['de', 'en', 'ru', 'ja'] as const)
+    for (const lang of WORD_LANGS)
       for (const style of [strong, { skill: 0, risk: 1 }])
         for (let i = 0; i < 200; i++) {
           const chain = playCharacter(startChain(lang, 1), style, random);
@@ -199,7 +205,7 @@ describe('word chain with countries', () => {
 
 describe('categories game', () => {
   it('has playable letters in every language', () => {
-    for (const lang of ['de', 'en', 'ru', 'ja'] as const) expect(playableLetters(lang).length).toBeGreaterThan(2);
+    for (const lang of WORD_LANGS) expect(playableLetters(lang).length).toBeGreaterThan(2);
   });
 
   it('judges words and scores 10 / 5 / 0', () => {

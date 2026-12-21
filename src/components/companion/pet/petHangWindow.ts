@@ -30,17 +30,26 @@ export function grabbedAt(press: { cx: number; cy: number }, framing: PetFraming
  * Makes room for the hanging figure and puts the grabbed part under the pointer: the window
  * widens to `HANG_ASPECT` (same height, so the figure keeps its size and stays in the middle;
  * it swings and turns over sideways) and moves by the way from the grip to where that part is
- * drawn. Returns the width it had (logical px) when it widened, to go back to it later.
+ * drawn. Report the original width as soon as the resize succeeds, even if moving fails.
  */
-export async function openForHang(held: PetHang | null): Promise<number | null> {
-  if (!held) return null;
+export async function openForHang(
+  held: PetHang | null,
+  onWidened: (width: number) => void,
+  stillPressed: () => boolean,
+): Promise<void> {
+  if (!held) return;
   const { innerWidth: width, innerHeight: height } = window;
   const wide = Math.max(width, Math.round(height * HANG_ASPECT));
   const win = getCurrentWindow();
   const [position, factor, monitor] = await within(
     Promise.all([win.outerPosition(), win.scaleFactor(), currentMonitor().catch(() => null)]),
   );
-  if (wide > width) await within(win.setSize(new LogicalSize(wide, height)));
+  if (!stillPressed()) return;
+  if (wide > width) {
+    await within(win.setSize(new LogicalSize(wide, height)));
+    onWidened(width);
+  }
+  if (!stillPressed()) return;
   const dx = width / 2 + held.at.x * height - (wide / 2 + held.anchor.x * height);
   const dy = (held.at.y - held.anchor.y) * height;
   let nextX = Math.round(position.x + dx * factor);
@@ -53,7 +62,6 @@ export async function openForHang(held: PetHang | null): Promise<number | null> 
     nextY = Math.round(Math.max(at.y, Math.min(maxY, nextY)));
   }
   await within(win.setPosition(new PhysicalPosition(nextX, nextY)));
-  return wide > width ? width : null;
 }
 
 /** Back to the width before hanging, keeping the middle where it is. */

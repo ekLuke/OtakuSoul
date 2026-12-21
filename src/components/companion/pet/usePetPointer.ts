@@ -17,6 +17,9 @@ const HAND_REST_MS = 250;
 
 /** A press on the figure until it is let go or becomes a drag. */
 interface Press {
+  pointerId: number;
+  nativeHandoff?: boolean;
+  footDrag?: boolean;
   x: number;
   y: number;
   /** Where in the window it was pressed (logical px). */
@@ -56,6 +59,7 @@ interface PointerOptions {
   peeking: () => boolean;
   endPeek: () => void;
   beginDrag: (now: number) => void;
+  cancelDrag: () => void;
   hasFood: () => boolean;
   eatFood: () => void;
   /** Click-through stays off while the figure is pressed. */
@@ -104,8 +108,24 @@ export function usePetPointer(o: PointerOptions) {
     await o.applyHormoneInteraction('high_five');
   };
 
+  const clearPress = (press: Press) => {
+    if (pressRef.current !== press) return;
+    pressRef.current = null;
+    window.clearTimeout(press.holdTimer);
+    o.setHeld(false);
+  };
+
+  const onPointerCancel = (e: React.PointerEvent) => {
+    const press = pressRef.current;
+    if (!press || press.pointerId !== e.pointerId || press.nativeHandoff) return;
+    clearPress(press);
+    if (press.dragging) o.cancelDrag();
+    else if (press.holding) o.behavior.releaseHand(performance.now());
+    showHand(e.currentTarget as HTMLElement, null);
+  };
+
   const onPointerDown = (e: React.PointerEvent) => {
-    if (e.button !== 0) return;
+    if (e.button !== 0 || pressRef.current) return;
     // With the menu open, a click on the figure only closes it.
     if (o.menuOpen()) {
       void o.closeMenu();
@@ -119,7 +139,7 @@ export function usePetPointer(o: PointerOptions) {
     // Sitting draws the figure lower than the window: ask where it really is.
     const y = o.sittingRef.current ? e.clientY - window.innerHeight * SIT_DROP : e.clientY;
     const hand = !!o.stageRef.current?.handAt(e.clientX, y);
-    const press: Press = { x: e.screenX, y: e.screenY, cx: e.clientX, cy: e.clientY, dragging: false, hand, holding: false };
+    const press: Press = { pointerId: e.pointerId, x: e.screenX, y: e.screenY, cx: e.clientX, cy: e.clientY, dragging: false, hand, holding: false };
     // Pressed on a hand and kept there: the figure holds hands until it is let go.
     if (hand) {
       press.holdTimer = window.setTimeout(() => {
@@ -132,6 +152,12 @@ export function usePetPointer(o: PointerOptions) {
       }, HOLD_HAND_MS);
     }
     pressRef.current = press;
+    // Keep the release even if the pointer leaves the rendered model before native drag starts.
+    try {
+      e.currentTarget.setPointerCapture?.(e.pointerId);
+    } catch {
+      // The WebView can reject capture for synthetic events or a detached target.
+    }
   };
 
   const onPointerMove = (e: React.PointerEvent) => {
@@ -144,7 +170,12 @@ export function usePetPointer(o: PointerOptions) {
       hoverHand(e);
       return;
     }
-    if (!press || press.dragging) return;
+    if (!press || press.pointerId !== e.pointerId || press.nativeHandoff) return;
+    if (!(e.buttons & 1)) {
+      onPointerCancel(e);
+      return;
+    }
+    if (press.dragging) return;
     if (Math.hypot(e.screenX - press.x, e.screenY - press.y) < DRAG_THRESHOLD) return;
     press.dragging = true;
     if (press.holdTimer !== undefined) window.clearTimeout(press.holdTimer);
@@ -162,34 +193,38 @@ export function usePetPointer(o: PointerOptions) {
         : null;
     o.behavior.dragStart(now, held);
     if (held?.grip === 'feet') {
-      // The pet moves the window itself; the press keeps its pointer until it is let go.
-      (e.target as Element).setPointerCapture?.(e.pointerId);
+      press.footDrag = true;
+      // The pet moves the window itself and keeps the existing capture until release.
       o.startFootDrag(held);
       return;
     }
     const win = getCurrentWindow();
-    void openForHang(held)
-      .then((width) => {
-        if (width !== null) o.onWidened(width);
+    const target = e.currentTarget;
+    void openForHang(held, o.onWidened, () => pressRef.current === press)
+      .catch(() => {})
+      .then(() => {
+        if (pressRef.current !== press) return;
+        // The OS owns the release from here; losing web pointer capture is expected.
+        press.nativeHandoff = true;
+        if (target.hasPointerCapture?.(press.pointerId)) target.releasePointerCapture(press.pointerId);
+        return win.startDragging();
       })
-      .catch(() => {})
-      // The system moves the window from here and keeps the button release (on Windows the
-      // call returns at once; the drag ends when the moves stop).
-      .then(() => win.startDragging())
-      .catch(() => {})
-      .finally(() => {
-        pressRef.current = null;
-        o.setHeld(false);
-      });
+      .catch(() => {
+        if (pressRef.current === press) o.cancelDrag();
+      })
+      .finally(() => clearPress(press));
   };
 
   const onPointerUp = (e: React.PointerEvent) => {
     const press = pressRef.current;
-    pressRef.current = null;
-    o.setHeld(false);
+    if (!press || press.pointerId !== e.pointerId || e.button !== 0 || press.nativeHandoff) return;
+    clearPress(press);
     hoverHand(e);
-    if (!press || press.dragging) return;
-    if (press.holdTimer !== undefined) window.clearTimeout(press.holdTimer);
+    if (press.dragging) {
+      // Finish the local grab immediately without fling only if native handoff never started.
+      if (!press.footDrag) o.cancelDrag();
+      return;
+    }
     if (o.peeking()) o.endPeek();
     if (o.hasFood()) o.eatFood();
     else if (press.holding) o.behavior.releaseHand(performance.now());
@@ -197,5 +232,5 @@ export function usePetPointer(o: PointerOptions) {
     else void o.pat(touchZoneAt(e.clientY / window.innerHeight, o.headEnd()), e.clientX < window.innerWidth / 2 ? -1 : 1);
   };
 
-  return { onPointerDown, onPointerMove, onPointerUp };
+  return { onPointerDown, onPointerMove, onPointerUp, onPointerCancel };
 }

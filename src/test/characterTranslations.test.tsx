@@ -3,8 +3,29 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import { describe, it, expect, vi } from 'vitest';
 import { CharacterTranslationsTab } from '../components/characters/CharacterTranslationsTab';
 import { useAppStore } from '../store/useAppStore';
+import { LOCALES } from '../i18n/registry';
+import { italian } from './locales';
 
 describe('CharacterTranslationsTab', () => {
+  it('shows Italian labels, title and examples in the Italian interface', () => {
+    const previousLanguage = useAppStore.getState().appLanguage;
+    const previousLocale = LOCALES.it;
+    LOCALES.it = italian;
+    useAppStore.setState({ appLanguage: 'it' });
+    try {
+      render(
+        <CharacterTranslationsTab sourceLanguage="" setSourceLanguage={vi.fn()} translations={{}} setTranslations={vi.fn()} />,
+      );
+      expect(screen.getByRole('heading', { name: 'Lingue e traduzioni' })).toBeInTheDocument();
+      expect(screen.getByText('Nessuna lingua selezionata')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Aggiungi lingua' })).toBeInTheDocument();
+      expect(screen.getByPlaceholderText('it')).toBeInTheDocument();
+    } finally {
+      useAppStore.setState({ appLanguage: previousLanguage });
+      LOCALES.it = previousLocale;
+    }
+  });
+
   it('renders and adds a new language', () => {
     useAppStore.setState({ appLanguage: 'de' });
 

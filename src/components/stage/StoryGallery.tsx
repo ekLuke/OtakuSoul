@@ -36,6 +36,7 @@ import { ModalOverlay } from '../ui/ModalOverlay';
 import { confirmDialog, toast } from '../ui/feedback';
 import { errorMessage } from '../../utils/errors';
 import { AdventurePartyModal } from './AdventurePartyModal';
+import { stageFolderLabel } from './stageFolderLabel';
 
 /** Kinds of cards in the gallery; stories carry one of the first eight as genre. */
 export type StoryKind =
@@ -434,7 +435,7 @@ const StoryCard = ({ scene, onOpen }: { scene: ScenePreview; onOpen: () => void 
           )}
         </div>
         <div className="p-4 space-y-2 flex-1">
-          {scene.rules_5e && <p className="text-[11px] uppercase tracking-wide text-rose-300">{scene.folder}</p>}
+          {scene.rules_5e && <p className="text-[11px] uppercase tracking-wide text-rose-300">{stageFolderLabel(scene.folder, t)}</p>}
           <h3 className="text-base font-bold text-slate-100">{scene.title}</h3>
           <p className="text-sm text-slate-400 line-clamp-3">{scene.description}</p>
           <StoryMeta scene={scene} />

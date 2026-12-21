@@ -147,6 +147,71 @@ export function walkArea(monitors: Rect[], feetX: number, fallback: Rect): Rect 
   return { x: left.x, y: under.y, width: right.x + right.width - left.x, height: under.height };
 }
 
+/**
+ * A stopped pet may not occupy two side-by-side monitors. Its physical window, not just
+ * the point under its feet, must fit on one monitor. This is separate from walkArea: treating
+ * the seam as a wall there would stop active walks from ever crossing it.
+ */
+export function restingMonitorX(
+  body: Body,
+  size: Size,
+  monitors: Rect[],
+  scale: number,
+): { x: number; releaseSupport: boolean } | null {
+  if (size.width <= 0 || size.height <= 0 || monitors.length < 2) return null;
+  const feetX = body.x + size.width / 2;
+  const feetY = body.y + size.height;
+  const right = (m: Rect) => m.x + m.width;
+  const bottom = (m: Rect) => m.y + m.height;
+  const overlapsBody = (m: Rect) => Math.min(bottom(m), feetY) > Math.max(m.y, body.y);
+  // Prioritise both coordinates, so a monitor above/below this one (same X range)
+  // is never mistaken for a neighbour. A small gap has no monitor under the feet.
+  const relevant = monitors.filter(overlapsBody);
+  const under = relevant.find((m) =>
+    feetX >= m.x && feetX < right(m) && feetY - 1 >= m.y && feetY - 1 < bottom(m),
+  ) ?? relevant.find((m) => feetX >= m.x && feetX < right(m))
+    ?? relevant.find((m) => feetX >= m.x - MONITOR_GAP && feetX < right(m) + MONITOR_GAP);
+  if (!under) return null;
+  const neighbours = relevant.filter((m) => m !== under &&
+    Math.min(bottom(m), bottom(under)) > Math.max(m.y, under.y) && (
+    (body.x < under.x && Math.abs(right(m) - under.x) <= MONITOR_GAP) ||
+    (body.x + size.width > right(under) && Math.abs(m.x - right(under)) <= MONITOR_GAP)
+  ));
+  if (!neighbours.length) return null;
+
+  const ranges = [under, ...neighbours].flatMap((m) => {
+    const min = m.x;
+    const max = right(m) - size.width;
+    // At an offset seam, do not move a seated pet to a screen where its head or feet
+    // would be outside the work area. Falling/landing still uses ordinary physics.
+    if (max < min || body.y < m.y - 0.5 || feetY > bottom(m) + 0.5) return [];
+    return [{ min, max }];
+  });
+  const closest = (available: { min: number; max: number }[]) =>
+    available.map(({ min, max }) => Math.min(max, Math.max(min, body.x)))
+      .sort((a, b) => Math.abs(a - body.x) - Math.abs(b - body.x))[0];
+
+  if (body.support !== null && body.edge !== null) {
+    const keep = END_KEEP * scale;
+    const left = body.edge.left + keep - size.width / 2;
+    const rightEdge = body.edge.right - keep - size.width / 2;
+    const fitsOnPlatform = ranges.map(({ min, max }) => ({
+      min: Math.max(min, left), max: Math.min(max, rightEdge),
+    })).filter(({ min, max }) => min <= max);
+    const x = closest(fitsOnPlatform);
+    if (x !== undefined) return { x, releaseSupport: false };
+  }
+
+  const x = closest(ranges);
+  return x === undefined ? null : { x, releaseSupport: body.support !== null };
+}
+
+/** A short last step into a monitor, without snapping or changing the ordinary walking bounds. */
+export function settleMonitorX(x: number, target: number, height: number, dt: number): number {
+  const maxStep = WALK_PACE * height * dt;
+  return x + Math.max(-maxStep, Math.min(maxStep, target - x));
+}
+
 /** Share of the window that is outside the screen while the figure peeks in from the side. */
 export const PEEK_OVERHANG = 0.6;
 /** Overshoot (physical px) beyond a wall from which the figure glides back instead of snapping. */
@@ -199,14 +264,19 @@ const END_KEEP = 2;
  * Where the nearest corner of the window it stands on is, for sitting with the legs over the
  * side; null off a window or when both ends are past the screen's side (a window snapped there).
  */
-export function edgeCorner(body: Body, size: Size, area: Rect, scale: number): EdgeCorner | null {
+export function edgeCorner(body: Body, size: Size, area: Rect, scale: number, monitors: Rect[] = []): EdgeCorner | null {
   const { edge } = body;
   if (body.support === null || !edge) return null;
   const { minX, maxX } = bounds(size, area, true);
   const feet = body.x + size.width / 2;
   const ends = ([-1, 1] as const)
     .map((side) => ({ side, at: side === -1 ? edge.left : edge.right }))
-    .filter(({ at }) => at - size.width / 2 >= minX - 1 && at - size.width / 2 <= maxX + 1)
+    .filter(({ side, at }) => {
+      if (at - size.width / 2 < minX - 1 || at - size.width / 2 > maxX + 1) return false;
+      // Do not repeatedly walk back to a corner that would seat the figure on the seam.
+      const seatX = at - side * CORNER_INSET * size.height - size.width / 2;
+      return !restingMonitorX({ ...body, x: seatX }, size, monitors, scale);
+    })
     .sort((a, b) => Math.abs(a.at - feet) - Math.abs(b.at - feet));
   // The seat itself is a thigh inside that end.
   const near = ends[0];

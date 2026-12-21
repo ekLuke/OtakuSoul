@@ -11,6 +11,10 @@ import { StoryGallery, continueScenes, galleryCollections, galleryScenes } from 
 import { useHubStore } from '../components/hub/hubStore';
 import { resetApiMocks } from './mockApi';
 import type { ScenePreview, SceneState } from '../types';
+import { t } from '../i18n';
+import { LOCALES } from '../i18n/registry';
+import { italian } from './locales';
+import { stageFolderLabel } from '../components/stage/stageFolderLabel';
 
 const scene = (id: string, extra: Partial<ScenePreview> = {}): ScenePreview => ({
   id,
@@ -55,6 +59,19 @@ beforeEach(() => {
 });
 
 describe('StoryGallery', () => {
+  it('translates reserved Stage folders without changing custom folder names', () => {
+    const previousLocale = LOCALES.it;
+    LOCALES.it = italian;
+    try {
+      const label = (folder: string) => stageFolderLabel(folder, (key) => t(key, 'it'));
+      expect(label('Starter-Geschichten')).toBe('Storie introduttive');
+      expect(label('Die Gruft der vergessenen Schatten')).toBe('La cripta delle ombre dimenticate');
+      expect(label('Mein Abenteuer')).toBe('Mein Abenteuer');
+    } finally {
+      LOCALES.it = previousLocale;
+    }
+  });
+
   it('orders beginner stories first, shows the adventure once and own scenes last', () => {
     expect(galleryScenes([ryokan, act1, act2, bells, own]).map((s) => s.id)).toEqual([
       'story_frozen_bells', 'story_ryokan_night', 'akt2', 'mine',

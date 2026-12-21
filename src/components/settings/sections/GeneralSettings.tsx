@@ -2,6 +2,7 @@ import { ResetSection } from '../ResetSection';
 import { APPEARANCE_DEFAULTS } from '../../../utils/settingDefaults';
 import { open } from '@tauri-apps/plugin-dialog';
 import { useStoreFields } from '../../../store/useAppStore';
+import { REPLY_LANGUAGE_OPTIONS } from '../../../store/helpers';
 import { useTranslation } from '../../../i18n';
 import { api } from '../../../services/api';
 import { toast } from '../../ui/feedback';
@@ -331,12 +332,7 @@ export const GeneralSettings = () => {
             onChange={(e) => setReplyLanguage(e.target.value)}
             className="w-full px-3 py-2 rounded-lg bg-app border border-slate-800 text-xs text-slate-200 focus:outline-hidden focus:border-accent-500"
           >
-            <option value="Deutsch">Deutsch</option>
-            <option value="English">English</option>
-            <option value="Русский">Русский</option>
-            <option value="日本語">日本語</option>
-            <option value="Français">Français</option>
-            <option value="Español">Español</option>
+            {REPLY_LANGUAGE_OPTIONS.map((name) => <option key={name} value={name}>{name}</option>)}
           </select>
         </div>
       </div>

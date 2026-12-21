@@ -261,7 +261,9 @@ const REPLY_LANGUAGE_BY_CODE: Record<string, string> = {
   ja: '日本語',
   fr: 'Français',
   es: 'Español',
+  it: 'Italiano',
 };
+export const REPLY_LANGUAGE_OPTIONS = Object.values(REPLY_LANGUAGE_BY_CODE);
 export const normalizeReplyLanguage = (value: string | null | undefined): string =>
   (value && (REPLY_LANGUAGE_BY_CODE[value] ?? value)) || 'Deutsch';
 

@@ -391,6 +391,8 @@ describe('normalizeReplyLanguage', () => {
   it.each([
     ['en', 'English'],
     ['ru', 'Русский'],
+    ['it', 'Italiano'],
+    ['Italiano', 'Italiano'],
     ['Deutsch', 'Deutsch'],
     ['Klingonisch', 'Klingonisch'],
     [null, 'Deutsch'],

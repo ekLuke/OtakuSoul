@@ -33,6 +33,7 @@ import { ModalOverlay } from '../ui/ModalOverlay';
 import { pressable } from '../../utils/pressable';
 import { errorMessage } from '../../utils/errors';
 import { Illustration } from '../ui/Illustration';
+import { stageFolderLabel } from './stageFolderLabel';
 
 /** Which rules the lobby shows: everything, story scenes, or 5e adventures (SRD rules engine). */
 export type LobbyRules = 'all' | 'narrative' | '5e';
@@ -50,9 +51,7 @@ export const SceneLobbyModal: React.FC<SceneLobbyModalProps> = ({
   initialRules = 'all',
 }) => {
   const { t } = useTranslation();
-  // 'Alle' and 'Eigene Szenen' are folder identifiers shared with the backend; only their label is translated.
-  const folderLabel = (folder: string) =>
-    folder === 'Alle' ? t('lobby.folderAll') : folder === 'Eigene Szenen' ? t('lobby.folderCustom') : folder;
+  const folderLabel = (folder: string) => stageFolderLabel(folder, t);
   const {
     stageScenes,
     fetchStageScenes,
@@ -131,7 +130,8 @@ export const SceneLobbyModal: React.FC<SceneLobbyModalProps> = ({
       sc.title.toLowerCase().includes(search.toLowerCase()) ||
       sc.description.toLowerCase().includes(search.toLowerCase()) ||
       sc.location.toLowerCase().includes(search.toLowerCase()) ||
-      sc.folder.toLowerCase().includes(search.toLowerCase());
+      sc.folder.toLowerCase().includes(search.toLowerCase()) ||
+      folderLabel(sc.folder || 'Eigene Szenen').toLowerCase().includes(search.toLowerCase());
 
     if (!matchesSearch) return false;
 
@@ -153,7 +153,7 @@ export const SceneLobbyModal: React.FC<SceneLobbyModalProps> = ({
     .filter((sc) => sc.has_progress)
     .sort((a, b) => (b.last_played ?? '').localeCompare(a.last_played ?? ''))[0];
   const adventureStart = lastPlayed ?? acts[0];
-  const adventureFolder = adventureStart?.folder;
+  const adventureFolder = adventureStart ? folderLabel(adventureStart.folder) : '';
 
   const handleSceneClick = async (scene: ScenePreview) => {
     if (scene.rules_5e && !scene.has_progress && scene.party.length > 0 && scene.id !== currentSceneId) {
@@ -284,7 +284,7 @@ export const SceneLobbyModal: React.FC<SceneLobbyModalProps> = ({
       return;
     }
     const confirmed = await confirmDialog({
-      title: translate('confirm.deleteFolderTitle', { name: selectedStageFolder }),
+      title: translate('confirm.deleteFolderTitle', { name: folderLabel(selectedStageFolder) }),
       message: translate('confirm.deleteFolderText'),
       confirmLabel: translate('common.delete'),
       tone: 'danger',

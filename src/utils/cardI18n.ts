@@ -36,6 +36,8 @@ const CODE_BY_REPLY_LANGUAGE: Record<string, string> = {
   french: 'fr',
   español: 'es',
   spanish: 'es',
+  italiano: 'it',
+  italian: 'it',
 };
 
 /** ISO 639-1 code for a reply language name ("Deutsch" → "de"); codes pass through. */

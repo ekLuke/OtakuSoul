@@ -29,6 +29,7 @@ function Figure() {
     peeking: () => false,
     endPeek: vi.fn(),
     beginDrag: vi.fn(),
+    cancelDrag: vi.fn(),
     hasFood: () => now.food,
     eatFood: vi.fn(),
     setHeld: vi.fn(),
@@ -63,7 +64,7 @@ describe('the user’s hand over the pet', () => {
     expect(hand()).toBe('open');
     fireEvent.pointerDown(figure, { button: 0, clientX: 100, clientY: body });
     expect(hand()).toBe('closed');
-    fireEvent.pointerUp(figure, { clientX: 100, clientY: body });
+    fireEvent.pointerUp(figure, { button: 0, clientX: 100, clientY: body });
     expect(hand()).toBe('open');
   });
 

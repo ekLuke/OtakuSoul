@@ -15,7 +15,7 @@ export const CharacterTranslationsTab: React.FC<TranslationsTabProps> = ({
   translations,
   setTranslations,
 }) => {
-  const { t, tOptional } = useTranslation();
+  const { t, currentLanguage } = useTranslation();
   const langs = Object.keys(translations);
   const [activeLang, setActiveLang] = useState<string>(langs[0] || '');
   const [newLang, setNewLang] = useState('');
@@ -54,20 +54,20 @@ export const CharacterTranslationsTab: React.FC<TranslationsTabProps> = ({
       <div className="p-4 bg-app/50 border border-slate-800 rounded-xl space-y-3">
         <h3 className="text-sm font-bold text-slate-200 flex items-center gap-2">
           <Globe className="w-4 h-4 text-accent-400" />
-          {tOptional('editor.i18nTitle', 'Mehrsprachigkeit & Lokalisierung')}
+          {t('editor.i18nTitle')}
         </h3>
         <p className="text-xs text-slate-400">
-          {tOptional('editor.i18nDesc', 'Hier kannst Du Übersetzungen für die Karte hinterlegen. Hat der Nutzer in der Chat-Stage eine dieser Sprachen ausgewählt, wird die entsprechende Übersetzung verwendet.')}
+          {t('editor.i18nDesc')}
         </p>
 
         <div className="flex items-center gap-3 mt-2">
-          <label className="text-xs font-semibold text-slate-300 w-32">{tOptional('editor.sourceLang', 'Originalsprache')}:</label>
+          <label className="text-xs font-semibold text-slate-300 w-32">{t('editor.sourceLang')}:</label>
           <input
             type="text"
             value={sourceLanguage}
             onChange={(e) => setSourceLanguage(e.target.value)}
             className="w-24 px-3 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-xs focus:outline-hidden focus:border-accent-500 text-slate-100"
-            placeholder="de"
+            placeholder={currentLanguage}
           />
         </div>
       </div>
@@ -75,11 +75,11 @@ export const CharacterTranslationsTab: React.FC<TranslationsTabProps> = ({
       <div className="flex gap-4 items-stretch h-[550px]">
         {/* Language Sidebar */}
         <div className="w-48 flex flex-col gap-2 bg-app/50 border border-slate-800 p-3 rounded-xl">
-          <div className="font-semibold text-xs text-slate-400 uppercase mb-2">{tOptional('editor.languages', 'Sprachen')}</div>
+          <div className="font-semibold text-xs text-slate-400 uppercase mb-2">{t('editor.languages')}</div>
           {langs.map((lang) => (
             <button type="button" key={lang} className={`flex items-center justify-between p-2 rounded-lg cursor-pointer transition ${activeLang === lang ? 'bg-accent-600 text-white shadow-md' : 'hover:bg-slate-800 text-slate-300 border border-transparent hover:border-slate-700'}`} onClick={() => setActiveLang(lang)}>
               <span className="font-bold text-sm uppercase">{lang}</span>
-              <button type="button" onClick={(e) => { e.stopPropagation(); handleRemoveLang(lang); }} className="p-1 hover:text-rose-400" title={tOptional('common.delete', 'Löschen')}>
+              <button type="button" onClick={(e) => { e.stopPropagation(); handleRemoveLang(lang); }} className="p-1 hover:text-rose-400" title={t('common.delete')}>
                 <Trash2 className="w-4 h-4" />
               </button>
             </button>
@@ -91,11 +91,11 @@ export const CharacterTranslationsTab: React.FC<TranslationsTabProps> = ({
               value={newLang}
               onChange={(e) => setNewLang(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && handleAddLang()}
-              placeholder={tOptional('editor.langPlaceholder', 'z.B. en, ru, ja')}
+              placeholder={t('editor.langPlaceholder')}
               className="px-3 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-xs focus:outline-hidden focus:border-accent-500 text-slate-100"
             />
             <button onClick={handleAddLang} disabled={!newLang.trim()} className="w-full px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg text-xs flex items-center justify-center gap-2 border border-slate-700 transition disabled:opacity-50">
-              <Plus className="w-4 h-4" /> {tOptional('editor.addLanguage', 'Hinzufügen')}
+              <Plus className="w-4 h-4" /> {t('editor.addLanguage')}
             </button>
           </div>
         </div>
@@ -104,7 +104,7 @@ export const CharacterTranslationsTab: React.FC<TranslationsTabProps> = ({
         <div className="flex-1 bg-app/50 border border-slate-800 p-4 rounded-xl overflow-y-auto space-y-4">
           {!activeLang ? (
             <div className="h-full flex items-center justify-center text-slate-400 text-sm">
-              {tOptional('editor.noLanguageSelected', 'Keine Sprache ausgewählt')}
+              {t('editor.noLanguageSelected')}
             </div>
           ) : (
             <>

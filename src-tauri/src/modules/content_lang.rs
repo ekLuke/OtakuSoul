@@ -202,6 +202,7 @@ pub fn language_code(reply_language: &str) -> String {
         "日本語" | "japanese" => "ja",
         "français" | "francais" | "french" => "fr",
         "español" | "espanol" | "spanish" => "es",
+        "italiano" | "italian" => "it",
         other => {
             return crate::modules::ui_locales::language_id_for_name(other)
                 .unwrap_or_else(|| other.to_string());
@@ -227,6 +228,7 @@ mod tests {
             ("de", include_str!("../../../presets/locales/de.json")),
             ("ru", include_str!("../../../presets/locales/ru.json")),
             ("ja", include_str!("../../../presets/locales/ja.json")),
+            ("it", include_str!("../../../presets/locales/it.json")),
         ] {
             let dict: HashMap<String, String> = serde_json::from_str(raw).unwrap();
             for key in [
@@ -250,6 +252,8 @@ mod tests {
         assert_eq!(ContentLang::from_reply_language("English").0, "en");
         assert_eq!(ContentLang::from_reply_language("Русский").0, "ru");
         assert_eq!(ContentLang::from_reply_language("日本語").0, "ja");
+        assert_eq!(ContentLang::from_reply_language("Italiano").0, "it");
+        assert_eq!(ContentLang::from_reply_language("Italian").0, "it");
     }
 
     #[test]

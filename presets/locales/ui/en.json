@@ -5627,5 +5627,15 @@
   "localTts.castDownloadText": "Rehearsing feelings needs the cloning model ({{size}} GB). After that the rehearsal takes about a minute.",
   "localTts.castDownloadConfirm": "Download and rehearse",
   "backend.tts.castNeedsDesign": "{{model}} does not design voices from a description; feelings can only be rehearsed for VoiceDesign voices.",
-  "backend.tts.castUnsteady": "This voice cannot be cloned steadily: even the neutral clone sounded like another voice. A slightly more precise description often helps."
+  "backend.tts.castUnsteady": "This voice cannot be cloned steadily: even the neutral clone sounded like another voice. A slightly more precise description often helps.",
+  "editor.tabI18n": "Translations",
+  "editor.i18nTitle": "Languages and localization",
+  "editor.i18nDesc": "Add translations for the character card. The app selects the translation that matches the reply language.",
+  "editor.sourceLang": "Original language",
+  "editor.languages": "Languages",
+  "editor.langPlaceholder": "e.g. it, de, ja",
+  "editor.addLanguage": "Add language",
+  "editor.noLanguageSelected": "No language selected",
+  "stage.skillsEditorTitle": "Skills – {{name}}",
+  "stage.skillsEditorHint": "Enter skills and modifiers (e.g. “Perception: 3”). Use one skill per line."
 }

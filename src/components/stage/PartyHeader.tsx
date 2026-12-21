@@ -224,17 +224,17 @@ const SkillsModal: React.FC<{
 
   return (
     <ModalOverlay
-      title={`Fertigkeiten - ${combatant.name}`}
+      title={t('stage.skillsEditorTitle', { name: combatant.name })}
       aria-labelledby="skills-modal-title"
       onClose={onClose}
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4"
     >
       <div className="w-full max-w-md rounded-2xl border border-slate-700 bg-slate-950 p-5 shadow-2xl flex flex-col gap-3">
         <h3 id="skills-modal-title" className="text-base font-bold text-slate-100">
-          Fertigkeiten – {combatant.name}
+          {t('stage.skillsEditorTitle', { name: combatant.name })}
         </h3>
         <p className="text-sm text-slate-400">
-          Trage hier Fertigkeiten und Modifikatoren ein (z.B. "Wahrnehmung: 3"). Eine pro Zeile.
+          {t('stage.skillsEditorHint')}
         </p>
         <textarea
           className="w-full bg-slate-900 border border-slate-700 rounded-lg p-3 text-sm text-slate-200 font-mono h-40 focus:outline-none focus:border-accent-500 transition-colors resize-none"
@@ -247,13 +247,13 @@ const SkillsModal: React.FC<{
             onClick={onClose}
             className="px-4 py-2 rounded-lg bg-slate-800 text-slate-300 hover:bg-slate-700 transition font-medium text-sm"
           >
-            Abbrechen
+            {t('common.cancel')}
           </button>
           <button
             onClick={handleSave}
             className="px-4 py-2 rounded-lg bg-accent-600 text-white hover:bg-accent-500 transition font-medium text-sm"
           >
-            Speichern
+            {t('common.save')}
           </button>
         </div>
       </div>

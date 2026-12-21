@@ -6,6 +6,8 @@ import {
   MAX_THROW,
   planJump,
   rampWalk,
+  restingMonitorX,
+  settleMonitorX,
   stepBody,
   throwVelocity,
   usablePlatforms,
@@ -86,6 +88,70 @@ describe('petPhysics across monitors', () => {
   it('keeps the wall where no monitor continues', () => {
     expect(walkArea(monitors, 5500, laptop)).toEqual(away);
     expect(walkArea([laptop], 100, laptop)).toEqual(laptop);
+  });
+});
+
+describe('petPhysics stops on one monitor without blocking walks', () => {
+  const left = { x: -1920, y: 0, width: 1920, height: 1040 };
+  const right = { x: 0, y: 0, width: 2560, height: 1040 };
+  const monitors = [left, right];
+
+  it('uses the entire figure width, on either side of the seam', () => {
+    expect(restingMonitorX(at(-200, floor), size, monitors, 1)).toEqual({ x: -300, releaseSupport: false });
+    expect(restingMonitorX(at(-100, floor), size, monitors, 1)).toEqual({ x: 0, releaseSupport: false });
+    expect(restingMonitorX(at(500, floor), size, monitors, 1)).toBeNull();
+    expect(restingMonitorX(at(-200, floor), size, [left], 1)).toBeNull();
+  });
+
+  it('walks smoothly across the seam and stops fully inside the destination screen', () => {
+    let body = at(-310, floor);
+    const dt = 1 / 30;
+    for (let i = 0; i < 80; i++) {
+      const field = walkArea(monitors, body.x + size.width / 2, left);
+      const next = stepBody(body, size, field, dt, 1, 1);
+      expect(next.wall).toBe(0);
+      expect(next.body.x - body.x).toBeCloseTo(WALK_PACE * size.height * dt);
+      body = next.body;
+    }
+    expect(body.x).toBeGreaterThan(-size.width / 2);
+    expect(body.x).toBeLessThan(0);
+    for (let i = 0; i < 120; i++) {
+      const rest = restingMonitorX(body, size, monitors, 1);
+      if (!rest) break;
+      const x = settleMonitorX(body.x, rest.x, size.height, dt);
+      expect(x - body.x).toBeLessThanOrEqual(WALK_PACE * size.height * dt + 1e-8);
+      body = { ...body, x };
+    }
+    expect(body.x).toBe(0);
+    expect(restingMonitorX(body, size, monitors, 1)).toBeNull();
+  });
+
+  it('preserves the floor on vertically offset and mixed-DPI screen layouts', () => {
+    const larger = { width: 450, height: 660 }; // Current native window at 150% scaling.
+    const above = { x: 0, y: -250, width: 2400, height: 1100 };
+    const position = at(-175, 1040 - larger.height);
+    // The right work area ends above the current floor. Move left instead of clipping the feet.
+    expect(restingMonitorX(position, larger, [left, above], 1.5)).toEqual({ x: -450, releaseSupport: false });
+    // Vertically stacked displays do not create an XY-ambiguous side seam.
+    expect(restingMonitorX(position, larger, [left, { ...left, y: -1040 }], 1.5)).toBeNull();
+    // A non-overlapping screen is not one that can be walked onto.
+    expect(restingMonitorX(position, larger, [left, { ...above, y: -1500 }], 1.5)).toBeNull();
+  });
+
+  it('clears a small physical gap without entering a monitor off the figure’s height', () => {
+    const separated = { ...right, x: 6 };
+    expect(restingMonitorX(at(-146, floor), size, [left, separated], 1)).toEqual({ x: 6, releaseSupport: false });
+  });
+
+  it('retains a valid window ledge, but leaves one that can only be used across the seam', () => {
+    const wide = at(-180, 400, 'wide', { left: -500, right: 500, y: 840 });
+    expect(restingMonitorX(wide, size, monitors, 1)).toEqual({ x: -300, releaseSupport: false });
+    const narrow = at(-150, 400, 'narrow', { left: -50, right: 50, y: 840 });
+    expect(restingMonitorX(narrow, size, monitors, 1)).toEqual({ x: 0, releaseSupport: true });
+    const leftWindow = at(-310, 400, 'left', { left: -550, right: 30, y: 840 });
+    const field = walkArea(monitors, -160, left);
+    // The nearest window corner at the seam is not a valid place to sit.
+    expect(edgeCorner(leftWindow, size, field, 1, monitors)?.outward).toBe(-1);
   });
 });
 
