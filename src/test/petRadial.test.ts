@@ -191,7 +191,7 @@ describe('pet menu model', () => {
 
   it('puts the actions in the ring and every switch in a group', () => {
     const model = buildPetMenu(args());
-    expect(model.actions.map((item) => item.id)).toEqual(['compose', 'talk', 'pat', 'ball', 'feed', 'timer', 'mood', 'look', 'figure', 'more']);
+    expect(model.actions.map((item) => item.id)).toEqual(['compose', 'talk', 'pat', 'ball', 'feed', 'timer', 'mood', 'look', 'figure', 'open-chat', 'more']);
     // Rock-paper-scissors only where the window offers it (not for the guest).
     const withGame = buildPetMenu({ ...args(), playRps: vi.fn() });
     expect(withGame.actions.map((item) => item.id).slice(3, 5)).toEqual(['ball', 'rps']);

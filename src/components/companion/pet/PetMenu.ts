@@ -95,7 +95,6 @@ export async function openPetContextMenu(
           ]
         : []),
       { item: 'Separator' },
-      { text: t('pet.openApp'), action: model.openApp },
       { text: t('pet.hide'), action: model.hide },
     ],
   });

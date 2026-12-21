@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.8.6-beta.3]
+
+- Show the current avatar on the desktop directly from the chat toolbar.
+- Open the companion's chat from Companion or the desktop avatar menu, without restarting an open conversation for the same character.
+
 ## [0.8.6-beta.2]
 
 - Preserve waist and foot drag poses while the Windows mouse button stays held.

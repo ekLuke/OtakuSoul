@@ -401,6 +401,7 @@ export function buildPetMenu(a: PetMenuArgs): PetMenuModel {
           : []),
       ],
     },
+    { id: 'open-chat', label: t('pet.openChat'), icon: AppWindow, action: a.openApp },
     { id: 'more', label: t('pet.more'), icon: Settings2, action: a.openSettings },
   ];
 

@@ -55,6 +55,7 @@ import {
   PET_CURSOR_EVENT,
   PET_DESKTOP_AUDIO_EVENT,
   PET_LABEL,
+  PET_OPEN_CHAT_EVENT,
   GUEST_LABEL,
   PET_TEST_HANG_EVENT,
   PET_FRAMING_EVENT,
@@ -1420,7 +1421,10 @@ export const DesktopPet: React.FC = () => {
     look: (target) => afterMenu(() => void look(target)),
     readClipboard: () => afterMenu(() => void readClipboard()),
     openSettings: () => void openCard('settings'),
-    openApp: () => afterMenu(() => void api.showMainWindow().catch(() => {})),
+    openApp: () => afterMenu(() => {
+      if (!IS_GUEST_PET) void emitTo('main', PET_OPEN_CHAT_EVENT, pet?.characterId ?? '').catch(() => {});
+      void api.showMainWindow().catch(() => {});
+    }),
     hide: () =>
       afterMenu(() => {
         // A wave goodbye before it goes.

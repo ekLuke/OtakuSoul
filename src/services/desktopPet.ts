@@ -53,6 +53,8 @@ export const PET_AUDIO_EVENT = 'pet:audio';
 export const PET_HELLO_EVENT = 'pet:hello';
 /** Pet → main: the pet is there and wants the current state. */
 export const PET_READY_EVENT = 'pet:ready';
+/** Pet → main: open the current chat for the character shown on the desktop. */
+export const PET_OPEN_CHAT_EVENT = 'pet:open-chat';
 /** Pet → main: a mood was picked in the pet's menu. */
 export const PET_PICK_EMOTION_EVENT = 'pet:pick-emotion';
 /** Backend → main: the pet window was opened, hidden or closed. */

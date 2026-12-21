@@ -3,7 +3,7 @@ import type React from 'react';
 import { emitTo, listen } from '@tauri-apps/api/event';
 import { useAppStore, useStoreFields } from '../../../store/useAppStore';
 import { useTranslation } from '../../../i18n';
-import { Eye, EyeOff, Footprints, Hand, Keyboard, Mic, MousePointerClick, Move, Menu, Settings2, Tv } from 'lucide-react';
+import { Eye, EyeOff, Footprints, Hand, Keyboard, MessageCircle, Mic, MousePointerClick, Move, Menu, Settings2, Tv } from 'lucide-react';
 import { Toggle } from '../../ui/Toggle';
 import { LIVELINESS } from '../pet/petTemperament';
 import { PetFramePreview } from '../PetFramePreview';
@@ -66,6 +66,8 @@ export const DesktopPetTab: React.FC = () => {
   );
   const { toggleDesktopPet, companionState, availableCharacters } = store;
   const open = !!companionState?.overlay_active;
+  const activeCharacter = useAppStore((s) => s.activeCharacter);
+  const setActiveTab = useAppStore((s) => s.setActiveTab);
   const [prefs, setPrefs] = useState<PetPrefs>(loadPetPrefs);
   const [height, setHeight] = useState(() => loadPetPlacement().height);
 
@@ -176,6 +178,16 @@ export const DesktopPetTab: React.FC = () => {
           {open ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
           {t(open ? 'pet.hide' : 'pet.show')}
         </button>
+        {activeCharacter && (
+          <button
+            type="button"
+            onClick={() => setActiveTab('chat')}
+            className="flex items-center gap-1.5 rounded-xl border border-slate-700 px-4 py-2 text-xs font-bold text-slate-200 transition hover:bg-slate-800"
+          >
+            <MessageCircle className="h-3.5 w-3.5" aria-hidden />
+            {t('pet.openChat')}
+          </button>
+        )}
       </div>
       <p className="text-xs text-slate-400" data-pet-only-3d>{t('pet.only3d')}</p>
       {asksProfile && (

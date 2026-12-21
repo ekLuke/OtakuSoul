@@ -86,7 +86,7 @@ export const PetSettingsCard: React.FC<PetSettingsCardProps> = ({ model, left, w
         className="flex items-center justify-center gap-1 rounded-xl border border-accent-500/30 bg-accent-950/40 py-1.5 text-accent-300 hover:bg-accent-900/50"
       >
         <AppWindow className="h-3 w-3" aria-hidden />
-        <span className="truncate">{t('pet.openApp')}</span>
+        <span className="truncate">{t('pet.openChat')}</span>
       </button>
       <button
         type="button"

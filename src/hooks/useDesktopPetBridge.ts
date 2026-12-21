@@ -22,6 +22,7 @@ import {
   PET_LINE_EVENT,
   PET_LABEL,
   PET_MOTIONS_EVENT,
+  PET_OPEN_CHAT_EVENT,
   PET_PICK_EMOTION_EVENT,
   PET_READY_EVENT,
   PET_LOOKED_EVENT,
@@ -365,6 +366,14 @@ export function useDesktopPetBridge(enabled = true) {
         if (performance.now() < talkWhenReadyUntil) startTalk();
         talkWhenReadyUntil = 0;
         wake.sync();
+      }),
+      listen<string>(PET_OPEN_CHAT_EVENT, async ({ payload: characterId }) => {
+        const state = useAppStore.getState();
+        if (characterId && state.activeCharacter?.id !== characterId) {
+          const character = state.availableCharacters.find(({ id }) => id === characterId);
+          if (character) await state.selectCharacter(character);
+        }
+        useAppStore.getState().setActiveTab('chat');
       }),
       listen<string>(PET_PICK_EMOTION_EVENT, (event) => {
         useAppStore.getState().setCurrentEmotion(manualEmotion(event.payload));

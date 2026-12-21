@@ -1,6 +1,6 @@
 import {
   BellOff, BellRing, Brain, Camera, ChevronDown, Cloud, Cpu, Eye, FileText, MessageSquare, MoreHorizontal, PanelLeft, PanelRight,
-  PlugZap, Rows3, Search, Sparkles, Trash2, Users, Volume2, VolumeX, Wrench,
+  Monitor, PlugZap, Rows3, Search, Sparkles, Trash2, Users, Volume2, VolumeX, Wrench,
 } from 'lucide-react';
 import { useStoreFields } from '../../store/useAppStore';
 import { translate, useTranslation } from '../../i18n';
@@ -52,12 +52,12 @@ export const ModernChatBar = (props: ModernChatBarProps) => {
   const {
     activeCharacter, availableCharacters, selectCharacter, setActiveTab, chatSessions, activeChatId, activeVoiceConfig, autoTtsEnabled,
     setAutoTtsEnabled, expertMode, selectedBackend, setSelectedBackend, serverStatus, serverConfig, openSettingsSection, chatTools,
-    setChatTools, setServerConfig, setMemoryDrawerOpen, generateSceneImage, isGeneratingSceneImage, proactive, setProactiveMuted,
+    setChatTools, setServerConfig, setMemoryDrawerOpen, generateSceneImage, isGeneratingSceneImage, proactive, setProactiveMuted, toggleDesktopPet,
   } = useStoreFields(
     'activeCharacter', 'availableCharacters', 'selectCharacter', 'setActiveTab', 'chatSessions', 'activeChatId', 'activeVoiceConfig',
     'autoTtsEnabled', 'setAutoTtsEnabled', 'expertMode', 'selectedBackend', 'setSelectedBackend', 'serverStatus', 'serverConfig',
     'openSettingsSection', 'chatTools', 'setChatTools', 'setServerConfig', 'setMemoryDrawerOpen', 'generateSceneImage',
-    'isGeneratingSceneImage', 'proactive', 'setProactiveMuted',
+    'isGeneratingSceneImage', 'proactive', 'setProactiveMuted', 'toggleDesktopPet',
   );
   const chip = `${CHIP[variant]} ${FOCUS}`;
   const session = chatSessions.find((s) => s.id === activeChatId);
@@ -189,6 +189,19 @@ export const ModernChatBar = (props: ModernChatBarProps) => {
   const actions = (
     <div className="flex shrink-0 items-center gap-2">
       {serverBadge}
+      {activeCharacter && (
+        <button
+          type="button"
+          onClick={() => void toggleDesktopPet(true)}
+          title={t('pet.show')}
+          aria-label={t('pet.show')}
+          data-chat-show-desktop
+          className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium ${chip}`}
+        >
+          <Monitor className="h-3.5 w-3.5 text-accent-300" aria-hidden />
+          <span className="hidden xl:inline">{t('pet.show')}</span>
+        </button>
+      )}
       {variant === 'pop' && canSpeak && (
         <button
           type="button"
