@@ -6,3 +6,7 @@ src-tauri/src/modules/stage/golden5e_snapshot.json text eol=lf
 
 # Reference prompts of the shared prompt core, compared byte by byte.
 /crates/otakusoul-prompt/tests/fixtures/*.txt text eol=lf
+
+# Motion patch signature fixtures are byte-for-byte signed payloads.
+/src-tauri/tests/fixtures/motion-patch/** -text
+/presets/patches/motion-v1-*.json text eol=lf

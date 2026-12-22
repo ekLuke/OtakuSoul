@@ -5,7 +5,7 @@ use futures_util::StreamExt;
 use minisign_verify::{PublicKey, Signature};
 use serde::{Deserialize, Serialize};
 use std::{io::Write, path::PathBuf, time::Duration};
-use tauri::{Emitter, Manager};
+use tauri::Emitter;
 
 const MAX_BYTES: usize = 16 * 1024;
 const ROOT: &str = "https://github.com/ekLuke/OtakuSoul/releases/download";

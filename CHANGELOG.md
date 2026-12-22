@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.8.6-beta.7]
+
+- Preserve the exact bytes of signed motion patch fixtures on Windows so native signature tests remain reliable.
+- Include all Beta 6 changes; the previous prerelease was not published.
+
 ## [0.8.6-beta.6]
 
 - Preview wardrobe combinations directly on the selected VRM before applying them.
