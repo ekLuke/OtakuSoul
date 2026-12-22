@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { LOCALES } from '../i18n';
+import { italian, ja } from './locales';
 
 /** Rust sources by path, read at build time by Vite. */
 const rustSources = import.meta.glob<string>('../../src-tauri/src/**/*.rs', {
@@ -36,7 +37,7 @@ describe('backend error codes', () => {
   });
 
   it('has a translation for every code in every language', () => {
-    for (const [lang, dict] of Object.entries(LOCALES)) {
+    for (const [lang, dict] of Object.entries({ ...LOCALES, it: italian, ja })) {
       const missing = errCalls.filter(({ key }) => !(key in (dict ?? {}))).map(({ key }) => key);
       expect(missing, lang).toEqual([]);
     }

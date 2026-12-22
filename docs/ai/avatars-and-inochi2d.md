@@ -45,3 +45,7 @@
 - **Blickrichtung (VRM):** `stage.mouse.y` ist oben positiv, three-vrm deutet `lookAt.pitch` aber positiv als Blick nach unten (Augenknochen wie `lookUp`/`lookDown`-Ausdrücke) – daher `pitch = -mouse.y`. An Rumpf, Hals und Kopf (normalisierte Knochen, VRM 1.0 wie 0.x über `forFacing`/`leftArmDirection`) heißt positives X „nach vorn“, negatives „Kopf hoch/zurück“ – Posen frontal prüfen, seitlich gerenderte Falten täuschen leicht; gerendert geprüft mit `local-pet-pose.mjs` (Zeiger weit über/unter der Figur, Bilder `-blick-oben/-unten`).
 
 - Fork motion parameters: [data-only patch publishing and runtime contract](../fork-motion-patches.md). Signed snapshots affect the stock VRM gait, not custom clips or model files.
+
+The animation lab uses the built-in Three.js viewer exclusively. Its camera supports right-drag orbit, left-drag pan, cursor-centred zoom up to 400%, and a reset that does not persist to chat or desktop.
+
+For VRMs with the exact BODY / Thigh Bulge blendshape, Avatar Manager offers an optional local adjustment. It preserves the authored default unless explicitly changed, does not alter the VRM file, and excludes expression-bound morph targets.

@@ -1,10 +1,10 @@
 import { describe, it, expect } from 'vitest';
 import { LOCALES, t, type SupportedLanguage } from '../i18n';
-import { italian } from './locales';
+import { italian, ja } from './locales';
 import { SHIPPED_LANGUAGES } from '../i18n/registry';
 
 describe('i18n', () => {
-  const dictionaries: typeof LOCALES = { ...LOCALES, it: italian };
+  const dictionaries: typeof LOCALES = { ...LOCALES, it: italian, ja };
   const languages = Object.keys(dictionaries) as SupportedLanguage[];
 
   it('has a non-empty translation for every key in every language', () => {

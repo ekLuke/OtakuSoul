@@ -62,3 +62,24 @@ it('expands the animation preview and resets its zoom',async()=>{
   fireEvent.click(screen.getByRole('button',{name:'motionLab.resetView'}));
   expect(screen.getByText('100%')).toBeTruthy();
 });
+
+
+it('keeps the expanded lab close button and Escape functional while an animation is playing', async () => {
+  vi.mocked(api.scanAvatarMotions).mockResolvedValue([]);
+  const close = vi.fn();
+  const first = render(<AvatarMotionLab path="/local/Ruru.vrm" name="Ruru" onClose={close} />);
+  await waitFor(() => expect(screen.getByRole('button', { name: 'motionLab.play' })).not.toBeDisabled());
+  fireEvent.click(screen.getByRole('button', { name: 'motionLab.expand' }));
+  fireEvent.click(screen.getByRole('button', { name: 'motionLab.play' }));
+  expect(screen.getByRole('button', { name: 'motionLab.replay' })).toBeInTheDocument();
+  expect(screen.getByRole('dialog').parentElement).toBe(document.body);
+  fireEvent.click(screen.getByRole('button', { name: 'motionLab.close' }));
+  expect(close).toHaveBeenCalledTimes(1);
+  first.unmount();
+  render(<AvatarMotionLab path="/local/Ruru.vrm" name="Ruru" onClose={close} />);
+  await waitFor(() => expect(screen.getByRole('button', { name: 'motionLab.play' })).not.toBeDisabled());
+  fireEvent.click(screen.getByRole('button', { name: 'motionLab.expand' }));
+  fireEvent.click(screen.getByRole('button', { name: 'motionLab.play' }));
+  fireEvent.keyDown(document, { key: 'Escape' });
+  expect(close).toHaveBeenCalledTimes(2);
+});

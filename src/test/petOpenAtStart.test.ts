@@ -6,7 +6,7 @@ vi.mock('@tauri-apps/api/event', () => ({
   listen: vi.fn(() => Promise.resolve(() => {})),
   emitTo: vi.fn(() => Promise.resolve()),
 }));
-import { renderHook } from '@testing-library/react';
+import { renderHook, waitFor } from '@testing-library/react';
 import { api } from '../services/api';
 import { useAppStore } from '../store/useAppStore';
 import { useDesktopPetBridge } from '../hooks/useDesktopPetBridge';
@@ -33,9 +33,10 @@ describe('desktop pet at start', () => {
     expect(localStorage.getItem('otakusoul.desktopPetOpen')).toBeNull();
   });
 
-  it('opens at start with the switch on', () => {
+  it('opens at start with the switch on', async () => {
     savePetPrefs({ ...loadPetPrefs(), openAtStart: true });
-    start().unmount();
-    expect(api.toggleDesktopPet).toHaveBeenCalledWith(true, expect.anything());
+    const hook = start();
+    await waitFor(() => expect(api.toggleDesktopPet).toHaveBeenCalledWith(true, expect.anything()));
+    hook.unmount();
   });
 });

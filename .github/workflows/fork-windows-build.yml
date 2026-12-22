@@ -9,8 +9,78 @@ on:
 permissions:
   contents: read
 jobs:
-  nsis:
+  classify:
     if: github.repository == 'ekLuke/OtakuSoul' && (github.ref_type == 'tag' || !contains(github.event.head_commit.message, '[firma]'))
+    runs-on: ubuntu-latest
+    outputs:
+      core: ${{ steps.changes.outputs.core }}
+      web: ${{ steps.changes.outputs.web }}
+      motion: ${{ steps.changes.outputs.motion }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Classify changes (installer tags always build the full core)
+        id: changes
+        shell: bash
+        env:
+          BEFORE: ${{ github.event.before }}
+          FORCED: ${{ github.event.forced }}
+        run: |
+          if [[ "$GITHUB_REF_TYPE" != tag && "$BEFORE" =~ ^[0-9a-f]{40}$ && ! "$BEFORE" =~ ^0+$ && "$FORCED" != true ]]; then
+            git fetch --no-tags --depth=1 origin "$BEFORE" || export FORCED=true
+          fi
+          node tools/classify_fork_changes.mjs
+      - run: node --test tools/classify_fork_changes.test.mjs tools/frontend_artifact_manifest.test.mjs
+  frontend:
+    needs: classify
+    if: needs.classify.outputs.web == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run i18n:check
+      - run: npm test -- --maxWorkers=2 --exclude src/test/scriptSandbox.test.ts
+      # Isolate the existing memory/stack limit tests from concurrent browser suites.
+      # Both runs are required; the sandbox assertions and time limits stay unchanged.
+      - run: npm test -- --maxWorkers=1 src/test/scriptSandbox.test.ts
+      - run: npm run build
+      - run: node tools/frontend_artifact_manifest.mjs create dist frontend-preview.json
+      - run: node tools/frontend_artifact_manifest.mjs verify dist frontend-preview.json
+      # CI preview only: never an updater release or a privileged runtime asset source.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: otakusoul-frontend-preview-${{ github.sha }}
+          path: |
+            dist/
+            frontend-preview.json
+          if-no-files-found: error
+          retention-days: 7
+  motion-data:
+    needs: classify
+    if: needs.classify.outputs.motion == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: node tools/validate_motion_patch.mjs stable
+      - run: node tools/validate_motion_patch.mjs beta
+  nsis:
+    needs: classify
+    if: needs.classify.outputs.core == 'true'
     runs-on: windows-latest
     timeout-minutes: 60
     steps:
@@ -27,8 +97,13 @@ jobs:
       - uses: swatinem/rust-cache@v2
         with:
           workspaces: '. -> target'
+          key: ${{ github.ref_type == 'tag' && 'fork-signed-windows-v1' || 'fork-branch-windows-v1' }}
+          cache-workspace-crates: false
+          cache-bin: false
       - run: npm ci
       - run: npm run i18n:check
+      - run: node tools/validate_motion_patch.mjs stable
+      - run: node tools/validate_motion_patch.mjs beta
       - run: node --test tools/configure_fork_updater.test.mjs tools/create_fork_update_manifest.test.mjs
       - name: Validate release tag and configure trusted updater
         if: github.ref_type == 'tag'
@@ -86,7 +161,7 @@ jobs:
           retention-days: 7
   publish:
     if: github.repository == 'ekLuke/OtakuSoul' && github.ref_type == 'tag'
-    needs: nsis
+    needs: [nsis, frontend, motion-data]
     runs-on: ubuntu-latest
     permissions:
       contents: write

@@ -1,4 +1,6 @@
 import { isWalkTail, tailSkinBones, walkTailSpring } from './walkTailSpring';
+import { findThighBulgeMorph } from './thighBulgeMorph';
+import { loadThighBulge, onThighBulgeChange } from '../../services/avatarThighBulge';
 import { leaseAvatar, releaseAvatar, takeAvatar } from './avatarCache';
 import { avatarTimer } from './avatarTiming';
 import { useEffect, useRef, useState } from 'react';
@@ -70,6 +72,7 @@ export interface AvatarViewerProps {
   modelPath: string;
   /** Wardrobe editor: names of the meshes in the loaded VRM (not a filename guess). */
   onMeshNames?: (names: string[]) => void;
+  onThighBulgeDetected?: (authored: number | null) => void;
   /** Local to the outfit viewer. Never written to the active model or saved clothing. */
   outfitPreview?: OutfitVisibility;
   /** VRM expression of the current emotion (neutral, happy, angry, sad, surprised, relaxed). */
@@ -81,6 +84,7 @@ export interface AvatarViewerProps {
   gesture?: GestureRequest | null;
   /** A private motion test; it never updates the global gesture or animation assignments. */
   motionTest?: {
+    onCameraChange?: (view: import('./motionPreviewCamera').MotionPreviewView) => void;
     clip: { motion: AvatarMotion; id: number } | null;
     onResult: (ok: boolean) => void;
     onEnd: () => void;
@@ -196,6 +200,7 @@ export const VrmViewer = ({
   onPickEmotion = () => {},
   onTouch,
   onMeshNames,
+  onThighBulgeDetected,
   outfitPreview,
   pet,
   loop = null,
@@ -213,6 +218,8 @@ export const VrmViewer = ({
   useEffect(() => watchMotionTuning((tuning) => { motionTuningRef.current = tuning; }), []);
   const onTouchRef = useRef(onTouch);
   const onMeshNamesRef = useRef(onMeshNames);
+  const thighDetectedRef = useRef(onThighBulgeDetected);
+  useEffect(() => { thighDetectedRef.current = onThighBulgeDetected; }, [onThighBulgeDetected]);
   const outfitPreviewRef = useRef(outfitPreview);
   const syncOutfit = useRef<(() => void) | null>(null);
   useEffect(() => {
@@ -297,10 +304,24 @@ export const VrmViewer = ({
     let hangRig: HangRig | null = null;
     let mixerPose: RigPoseBuffer | null = null;
     let morphBinds: FaceMorphBind[] = [];
+    let thighMorph: ReturnType<typeof findThighBulgeMorph> = null;
+    let thighValue = loadThighBulge(modelPath);
+    const stopThigh = onThighBulgeChange((changed) => {
+      if (!changed || changed === modelPath) {
+        thighValue = loadThighBulge(modelPath);
+        thighMorph?.apply(thighValue);
+      }
+    });
     const cleanupAudio = audioPlayer.onAudioFrame((_amplitude, visemes) => {
       audioVisemes = visemes;
     });
-    const stage = createAvatarStage(container, modelPath, { pet: !!petRef.current, ownColors: true });
+    const stage = createAvatarStage(container, modelPath, {
+      pet: !!petRef.current,
+      ownColors: true,
+      onMotionPreviewView: motionTestRef.current?.onCameraChange
+        ? (view) => motionTestRef.current?.onCameraChange?.(view)
+        : undefined,
+    });
     stage.setTapHandler((touch) => onTouchRef.current?.(touch));
     resetViewRef.current = stage.resetView;
     petRef.current?.onStage(stage);
@@ -372,6 +393,9 @@ export const VrmViewer = ({
         vrm = loaded;
         if (petRef.current) mixerPose = new RigPoseBuffer(loaded.humanoid.normalizedHumanBonesRoot, loaded.humanoid.getNormalizedBoneNode('hips'));
         if (petRef.current) tailBones = tailSkinBones(loaded.scene);
+        thighMorph = findThighBulgeMorph(loaded.scene, loaded.expressionManager);
+        thighDetectedRef.current?.(thighMorph?.authored ?? null);
+        thighMorph?.apply(thighValue);
         morphBinds = findFaceFallbacks(loaded.scene, loaded.expressionManager);
         neverCull(loaded.scene);
         stage.scene.add(loaded.scene);
@@ -1321,6 +1345,7 @@ export const VrmViewer = ({
         }
       }
       model.update(delta);
+      thighMorph?.apply(thighValue);
       hangRig?.resetSpringsWhenUpright(seat);
     });
 
@@ -1330,11 +1355,13 @@ export const VrmViewer = ({
       petRef.current?.onStage(null);
       cleanupAudio();
       stopParts?.();
+      stopThigh();
       syncOutfit.current = null;
       stage.setHiddenParts([]); // Restore mesh visibility before the model goes back to its cache.
       stage.dispose();
       motionPlayerRef.current?.dispose();
       motionPlayerRef.current = null;
+      thighMorph?.restore();
       for (const [joint, rest] of springRest) {
         const settings = (joint as { settings: { gravityDir: THREE.Vector3; gravityPower: number; dragForce: number; stiffness: number } }).settings;
         settings.gravityDir.copy(rest.dir);
@@ -1373,7 +1400,7 @@ export const VrmViewer = ({
         ref={containerRef}
         data-motions={motionCount}
         data-gesture={playingGesture}
-        className={pet ? 'w-full h-full' : 'w-full h-full cursor-grab active:cursor-grabbing'}
+        className={pet && !motionTest?.onCameraChange ? 'w-full h-full' : 'w-full h-full cursor-grab active:cursor-grabbing'}
       />
       {pet && motionTest && (error || loading) && (
         <p role={error ? 'alert' : 'status'} className="absolute inset-x-0 top-3 text-center text-sm text-slate-200">

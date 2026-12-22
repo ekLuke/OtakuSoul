@@ -7,12 +7,15 @@ import { followWornAccessories } from './wornAccessories';
 import * as THREE from 'three';
 import { OutlineEffect } from 'three/examples/jsm/effects/OutlineEffect.js';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { createMotionPreviewCamera, type MotionPreviewView } from './motionPreviewCamera';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import {
   clearVrmViewState,
   DEFAULT_PET_FRAMING,
   frameFullBody,
   frameUpperBody,
+  PET_FEET_SHARE,
+  petFigureTop,
   loadVrmViewState,
   saveVrmViewState,
   type PetFraming,
@@ -37,6 +40,8 @@ export interface AvatarStage {
   /** Frames the loaded model (head height and top in world units) unless the user moved the camera. */
   frameModel: (headY: number, topY: number) => void;
   resetView: () => void;
+  setMotionPreviewZoom?: (percent: number) => void;
+  setMotionPreviewTurn?: (degrees: number) => void;
   /** Full-body framing for an outfit draft; never save preview camera changes. */
   setOutfitPreview: (on: boolean) => void;
   /**
@@ -174,6 +179,8 @@ export interface AvatarStageOptions {
   pet?: boolean;
   /** The materials bring their finished colours (MToon): no film look over them. */
   ownColors?: boolean;
+  /** Full-body animation lab: enable orbit/pan without saving the camera. */
+  onMotionPreviewView?: (view: MotionPreviewView) => void;
 }
 
 /** Desktop pet: strongest light of a desktop colour beside the window (a bright, full one). */
@@ -210,8 +217,16 @@ export function createAvatarStage(container: HTMLElement, modelPath: string, opt
   const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true, powerPreference: 'high-performance' });
   // Fully transparent background (the desktop pet window shows the desktop through it).
   renderer.setClearColor(0x000000, 0);
+  const pixelRatio = () => {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    if (!options.onMotionPreviewView) return dpr;
+    const width = Math.max(1, container.clientWidth), height = Math.max(1, container.clientHeight);
+    // Render a real high-resolution lab viewport rather than enlarging a low-resolution canvas.
+    // Cap supersampling to two times the CSS resolution and roughly 4 megapixels.
+    return Math.max(1, Math.min(2, Math.max(dpr, 1080 / height), Math.sqrt(4_000_000 / (width * height))));
+  };
   renderer.setSize(container.clientWidth, container.clientHeight);
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.setPixelRatio(pixelRatio());
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = options.ownColors ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.05;
@@ -238,6 +253,9 @@ export function createAvatarStage(container: HTMLElement, modelPath: string, opt
   controls.maxPolarAngle = Math.PI / 2 + 0.1;
   // The pet is dragged as a whole window; the camera stays put.
   controls.enabled = !pet;
+  const previewCamera = options.onMotionPreviewView
+    ? createMotionPreviewCamera(controls, options.onMotionPreviewView)
+    : null;
 
   // Earlier versions stored the fixed start view even without a camera move; that is no
   // choice of the user and must not hide the framing of the model.
@@ -266,7 +284,7 @@ export function createAvatarStage(container: HTMLElement, modelPath: string, opt
     turnSpeed = 0;
   };
   const applyTurn = (delta: number) => {
-    if (!pet || baseOffset.lengthSq() === 0 || (Math.abs(turnTarget - turn) < 1e-4 && Math.abs(turnSpeed) < 1e-3)) return;
+    if (!pet || previewCamera || baseOffset.lengthSq() === 0 || (Math.abs(turnTarget - turn) < 1e-4 && Math.abs(turnSpeed) < 1e-3)) return;
     // A critically damped spring: the turn starts and ends softly instead of snapping round.
     const dt = Math.min(delta, 0.1);
     turnSpeed += (TURN_STIFFNESS ** 2 * (turnTarget - turn) - 2 * TURN_STIFFNESS * turnSpeed) * dt;
@@ -324,7 +342,9 @@ export function createAvatarStage(container: HTMLElement, modelPath: string, opt
   let hands: THREE.Object3D[] = [];
   const handPoint = new THREE.Vector3();
   const handEdge = new THREE.Vector3();
-  let petFraming: PetFraming = DEFAULT_PET_FRAMING;
+  let petFraming: PetFraming = previewCamera
+    ? { zoom: 1, lift: (petFigureTop() - PET_FEET_SHARE) / 2 }
+    : DEFAULT_PET_FRAMING;
 
   const ambient = new THREE.AmbientLight(0xffffff, 0.85);
   scene.add(ambient);
@@ -421,8 +441,13 @@ export function createAvatarStage(container: HTMLElement, modelPath: string, opt
     markActive();
     camera.aspect = container.clientWidth / container.clientHeight;
     camera.updateProjectionMatrix();
+    if (previewCamera) renderer.setPixelRatio(pixelRatio());
     renderer.setSize(container.clientWidth, container.clientHeight);
+    if (previewCamera && modelTop !== null) reframePet();
   };
+  const previewResize = previewCamera && typeof ResizeObserver !== 'undefined'
+    ? new ResizeObserver(handleResize) : null;
+  previewResize?.observe(container);
   window.addEventListener('resize', handleResize);
 
   let cancelFrame: () => void = () => {};
@@ -514,6 +539,12 @@ export function createAvatarStage(container: HTMLElement, modelPath: string, opt
   /** Desktop pet: frames the figure again (own framing, a hat or halo above the head), keeping its turn. */
   const reframePet = () => {
     if (modelTop === null) return;
+    if (previewCamera) {
+      defaultView = frameFullBody(modelTop + accessories.headroom(), camera.fov, camera.aspect, petFraming);
+      previewCamera.frame(defaultView, true);
+      markActive();
+      return;
+    }
     if (!pet) {
       // Chat and preview: a halo or hat stays in the picture, unless the user framed it themselves.
       if (modelHead === null) return;
@@ -554,7 +585,8 @@ export function createAvatarStage(container: HTMLElement, modelPath: string, opt
       defaultView = pet
         ? frameFullBody(topY + accessories.headroom(), camera.fov, camera.aspect, petFraming)
         : frameUpperBody(headY, topY + accessories.headroom(), camera.fov, camera.aspect);
-      if (beforeOutfitPreview) frameOutfit();
+      if (previewCamera) previewCamera.frame(defaultView);
+      else if (beforeOutfitPreview) frameOutfit();
       else if (!savedView) applyView(defaultView);
     },
     setHands: (nodes) => {
@@ -623,7 +655,13 @@ export function createAvatarStage(container: HTMLElement, modelPath: string, opt
       }
       markActive();
     },
+    setMotionPreviewZoom: previewCamera?.setZoom,
+    setMotionPreviewTurn: previewCamera?.setTurn,
     resetView: () => {
+      if (previewCamera) {
+        previewCamera.reset();
+        return;
+      }
       if (beforeOutfitPreview) {
         frameOutfit();
         return;
@@ -766,6 +804,8 @@ export function createAvatarStage(container: HTMLElement, modelPath: string, opt
       stopSnapshots();
       controls.removeEventListener('start', markMoved);
       controls.removeEventListener('change', markChanged);
+      previewCamera?.dispose();
+      previewResize?.disconnect();
       controls.dispose();
       window.removeEventListener('resize', handleResize);
       container.removeEventListener('mouseenter', invalidateRect);

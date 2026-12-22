@@ -943,6 +943,7 @@
   "motionLab.reduce": "Verkleinern",
   "motionLab.zoom": "Zoom",
   "motionLab.resetView": "Ansicht zurücksetzen",
+  "motionLab.cameraHint": "Mit der rechten Maustaste in alle Richtungen drehen; mit der linken verschieben. Mit dem Mausrad am Zeiger zoomen.",
   "motionLab.turn": "Blickwinkel",
   "motionLab.inventoryError": "Installierte Animationen konnten nicht geladen werden. Die Desktop-Tests sind weiterhin verfügbar.",
   "motionLab.clipError": "Diese Animation konnte für dieses Modell nicht abgespielt werden.",
@@ -5741,5 +5742,10 @@
   "backend.companion.noWebcamPhoto": "Kein Webcam-Foto zu dieser Anfrage.",
   "backend.companion.systemInfoFailed": "Systeminformationen nicht verfügbar: {{error}}",
   "backend.companion.diskInfoFailed": "Laufwerksinformationen nicht verfügbar: {{error}}",
-  "backend.companion.systemInfo": "Betriebssystem: {{os}} {{version}} (Kernel: {{kernel}})\nHostname: {{host}}\nLaufzeit: {{hours}} h {{minutes}} min ({{seconds}} s)\nCPU: {{cpu}} ({{cores}} logische Kerne)\nArbeitsspeicher (RAM): {{used}} belegt / {{total}} gesamt ({{free}} frei)\nLaufwerke (frei / gesamt):\n{{disks}}"
+  "backend.companion.systemInfo": "Betriebssystem: {{os}} {{version}} (Kernel: {{kernel}})\nHostname: {{host}}\nLaufzeit: {{hours}} h {{minutes}} min ({{seconds}} s)\nCPU: {{cpu}} ({{cores}} logische Kerne)\nArbeitsspeicher (RAM): {{used}} belegt / {{total}} gesamt ({{free}} frei)\nLaufwerke (frei / gesamt):\n{{disks}}",
+  "thighBulge.title": "Körperform – Oberschenkel",
+  "thighBulge.hint": "Dieser Avatar hat eine eigene Oberschenkel-Form. Die Anpassung gilt nur für dieses Modell und verändert die VRM-Datei nicht.",
+  "thighBulge.percent": "Fülle",
+  "thighBulge.restore": "Original wiederherstellen",
+  "thighBulge.error": "Die Einstellung konnte nicht gespeichert werden."
 }

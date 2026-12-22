@@ -943,6 +943,7 @@
   "motionLab.reduce": "Reduce",
   "motionLab.zoom": "Zoom",
   "motionLab.resetView": "Reset view",
+  "motionLab.cameraHint": "Right-drag to orbit in all directions; left-drag to pan. Scroll to zoom at the cursor.",
   "motionLab.turn": "View angle",
   "motionLab.inventoryError": "Could not read the installed animations. The desktop tests are still available.",
   "motionLab.clipError": "This animation could not be played on this model.",
@@ -5741,5 +5742,10 @@
   "backend.companion.noWebcamPhoto": "No webcam photo was found for this request.",
   "backend.companion.systemInfoFailed": "System information unavailable: {{error}}",
   "backend.companion.diskInfoFailed": "Disk information unavailable: {{error}}",
-  "backend.companion.systemInfo": "Operating system: {{os}} {{version}} (kernel: {{kernel}})\nHostname: {{host}}\nUptime: {{hours}} h {{minutes}} min ({{seconds}} s)\nCPU: {{cpu}} ({{cores}} logical cores)\nMemory (RAM): {{used}} used / {{total}} total ({{free}} free)\nDisks (free / total):\n{{disks}}"
+  "backend.companion.systemInfo": "Operating system: {{os}} {{version}} (kernel: {{kernel}})\nHostname: {{host}}\nUptime: {{hours}} h {{minutes}} min ({{seconds}} s)\nCPU: {{cpu}} ({{cores}} logical cores)\nMemory (RAM): {{used}} used / {{total}} total ({{free}} free)\nDisks (free / total):\n{{disks}}",
+  "thighBulge.title": "Body shape – thighs",
+  "thighBulge.hint": "This avatar has an authored thigh shape. The adjustment affects only this model and does not modify the VRM file.",
+  "thighBulge.percent": "Fullness",
+  "thighBulge.restore": "Restore original",
+  "thighBulge.error": "Unable to save adjustment."
 }

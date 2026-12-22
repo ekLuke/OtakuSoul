@@ -1,6 +1,7 @@
 import deFile from '../../presets/locales/ui/de.json';
 import enFile from '../../presets/locales/ui/en.json';
 import itFile from '../../presets/locales/ui/it.json';
+import jaFile from '../../presets/locales/ui/ja.json';
 import ruFile from '../../presets/locales/ui/ru.json';
 import type { TranslationDictionary } from '../i18n/types';
 
@@ -11,3 +12,4 @@ export const de = texts(deFile);
 export const en = texts(enFile);
 export const ru = texts(ruFile);
 export const italian = texts(itFile);
+export const ja = texts(jaFile);

@@ -944,6 +944,7 @@
   "motionLab.reduce": "Riduci",
   "motionLab.zoom": "Zoom",
   "motionLab.resetView": "Ripristina visuale",
+  "motionLab.cameraHint": "Tasto destro + trascina per ruotare in tutte le direzioni; tasto sinistro + trascina per spostare la visuale. Rotellina per ingrandire sul cursore.",
   "motionLab.turn": "Angolazione",
   "motionLab.inventoryError": "Non riesco a leggere le animazioni installate. Puoi comunque avviare le prove del desktop.",
   "motionLab.clipError": "Questa animazione non si può riprodurre su questo modello.",
@@ -5742,5 +5743,10 @@
   "backend.companion.noWebcamPhoto": "Non c’è una foto della webcam per questa richiesta.",
   "backend.companion.systemInfoFailed": "Informazioni di sistema non disponibili: {{error}}",
   "backend.companion.diskInfoFailed": "Informazioni sulle unità non disponibili: {{error}}",
-  "backend.companion.systemInfo": "Sistema operativo: {{os}} {{version}} (kernel: {{kernel}})\nNome host: {{host}}\nTempo di attività: {{hours}} h {{minutes}} min ({{seconds}} s)\nCPU: {{cpu}} ({{cores}} core logici)\nMemoria (RAM): {{used}} in uso / {{total}} totali ({{free}} liberi)\nUnità (spazio libero / totale):\n{{disks}}"
+  "backend.companion.systemInfo": "Sistema operativo: {{os}} {{version}} (kernel: {{kernel}})\nNome host: {{host}}\nTempo di attività: {{hours}} h {{minutes}} min ({{seconds}} s)\nCPU: {{cpu}} ({{cores}} core logici)\nMemoria (RAM): {{used}} in uso / {{total}} totali ({{free}} liberi)\nUnità (spazio libero / totale):\n{{disks}}",
+  "thighBulge.title": "Forma del corpo – cosce",
+  "thighBulge.hint": "Questo avatar ha una forma delle cosce definita dall’autore. La regolazione riguarda solo questo modello e non modifica il file VRM.",
+  "thighBulge.percent": "Volume cosce",
+  "thighBulge.restore": "Ripristina originale",
+  "thighBulge.error": "Impossibile salvare la regolazione."
 }

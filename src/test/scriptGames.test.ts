@@ -83,18 +83,26 @@ describe('game scripts (B17 step 2)', () => {
     expect(snap.result).toEqual(connectFour.result(native));
   });
 
-  it('survives hostile and broken scripts', async () => {
+  it('stops scripts that exceed the execution deadline', async () => {
     const endless = 'var game = { id: "x", name: "X", init: function () { while (true) {} } };';
     const slow = ok(await readMeta(endless));
     expect(slow.id).toBe('x');
     expect(await startGame(endless)).toMatchObject({ ok: false, error: expect.stringContaining('took longer') });
+  });
 
+  it('rejects oversized results', async () => {
     const huge = 'var game = { id: "x", name: "X", init: function () { return { s: "a".repeat(400000) }; }, current: function(){return 0;}, legalMoves: function(){return [1];}, result: function(){return null;}, view: function(){ return { cols: 1, rows: 1, cells: [{}] }; } };';
     expect(await startGame(huge)).toMatchObject({ ok: false, error: 'result too large' });
+  });
 
+  it('rejects scripts that exceed memory limits', async () => {
     const memory = 'var game = { id: "x", name: "X", init: function () { var a = []; while (true) a.push(new Array(100000).fill(1)); } };';
     expect((await startGame(memory)).ok).toBe(false);
+    // This probe calls the WASM runner directly, without the app's terminating worker.
+    // Allocation failure/cleanup can take longer on CI; keep the runtime limits unchanged.
+  }, 15_000);
 
+  it('rejects invalid metadata and invalid JavaScript', async () => {
     expect(await readMeta('var game = { id: "../böse", name: "X" };')).toMatchObject({ ok: false });
     expect(await readMeta('var game = { id: "x", name: "X", players: 4 };')).toMatchObject({ ok: false });
     expect(await readMeta('this is not javascript')).toMatchObject({ ok: false });

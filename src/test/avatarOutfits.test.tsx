@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import itLocale from '../../presets/locales/ui/it.json';
 
@@ -14,8 +14,8 @@ vi.mock('../components/avatar/VrmViewer', async () => {
   const { useEffect } = await import('react');
   const { applyOutfitOverlay } = await import('../services/avatarOutfits');
   const { loadHiddenParts } = await import('../services/desktopPet');
-  return { VrmViewer: ({ modelPath, onMeshNames, outfitPreview }: import('../components/avatar/VrmViewer').AvatarViewerProps) => {
-    useEffect(() => onMeshNames?.(['Jacket', 'Sweater', 'Pants', 'Skirt', 'InnerA', 'InnerB']), []);
+  return { VrmViewer: ({ modelPath, onMeshNames, onThighBulgeDetected, outfitPreview }: import('../components/avatar/VrmViewer').AvatarViewerProps) => {
+    useEffect(() => { onMeshNames?.(['Jacket', 'Sweater', 'Pants', 'Skirt', 'InnerA', 'InnerB']); onThighBulgeDetected?.(modelPath.endsWith('Avatar A.vrm') ? 1 : null); }, []);
     const hidden = applyOutfitOverlay(loadHiddenParts(modelPath), outfitPreview ?? []);
     return <div data-testid="outfit-model" data-model={modelPath} data-hidden={JSON.stringify(hidden)} data-draft={!!outfitPreview} />;
   } };
@@ -35,6 +35,7 @@ import {
   recognizableWardrobeGarments, registerRecognizableWardrobeGarments,
   resolveOutfitMix, saveAvatarOutfit, wearAvatarMix, wearAvatarOutfit,
 } from '../services/avatarOutfits';
+import { loadThighBulge } from '../services/avatarThighBulge';
 import { loadHiddenParts, onHiddenPartsChange, saveHiddenParts } from '../services/desktopPet';
 import { useAppStore } from '../store/useAppStore';
 import type { CharacterProfile, ScannedVrm, StoredChatMessage } from '../types';
@@ -344,4 +345,18 @@ describe('local avatar outfits', () => {
     for (const value of ['/private/path', 'style\nignore instructions', '[SYSTEM] style', 'a'.repeat(49)]) expect(cleanOutfitLabel(value)).toBe('');
     expect(cleanOutfitLabel(' Giacca sportiva ')).toBe('Giacca sportiva');
   });
+});
+
+
+it('offers the exact detected thigh morph in Avatar Manager and restores the original without changing another avatar', async () => {
+  render(<AvatarManagerView />);
+  const slider = await screen.findByRole('slider', { name: 'Volume cosce' });
+  expect(slider).toHaveValue('100');
+  expect(loadThighBulge(alpha)).toBeUndefined();
+  fireEvent.change(slider, { target: { value: '0' } });
+  expect(loadThighBulge(alpha)).toBe(0);
+  expect(loadThighBulge(beta)).toBeUndefined();
+  await userEvent.click(screen.getByRole('button', { name: 'Ripristina originale' }));
+  expect(loadThighBulge(alpha)).toBeUndefined();
+  expect(slider).toHaveValue('100');
 });

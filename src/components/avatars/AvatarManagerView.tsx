@@ -10,6 +10,7 @@ import { errorMessage } from '../../utils/errors';
 import { radioGroupKeyDown, radioTabIndex } from '../../utils/radioGroup';
 import { AvatarActions } from '../settings/AvatarActions';
 import { toast } from '../ui/feedback';
+import { ThighBulgeSettings } from './ThighBulgeSettings';
 import { AvatarPreview } from './AvatarPreview';
 import { AvatarMotionLab } from './AvatarMotionLab';
 import { AvatarOutfitEditor } from './AvatarOutfitEditor';
@@ -127,6 +128,7 @@ export function AvatarManagerView() {
   const activeCharacter = useAppStore((state) => state.activeCharacter);
   const [motionLabPath, setMotionLabPath] = useState<string | null>(null);
   const [outfitDraft, setOutfitDraft] = useState<{ path: string; characterId: string; visibility: OutfitVisibility } | null>(null);
+  const [thighInfo, setThighInfo] = useState<{ path: string; authored: number | null } | null>(null);
   const [meshInfo, setMeshInfo] = useState<{ path: string; names: string[] } | null>(null);
   const [filter, setFilter] = useState<Filter>('all');
   const [query, setQuery] = useState('');
@@ -409,6 +411,7 @@ export function AvatarManagerView() {
                     path={selected.path}
                     captureRef={capture}
                     outfitPreview={outfitPreview}
+                    onThighBulgeDetected={(authored) => setThighInfo({ path: selected.path, authored })}
                     onMeshNames={wardrobeAvailable ? (names) => setMeshInfo({ path: selected.path, names }) : undefined}
                     onAutoSnapshot={
                       selected.previewImage || fresh[selected.path] ? undefined : (picture) => void savePicture(selected, picture, false)
@@ -469,6 +472,9 @@ export function AvatarManagerView() {
                 )}
               </div>
 
+              {selected.kind === 'vrm' && thighInfo?.path === selected.path && thighInfo.authored !== null && (
+                <ThighBulgeSettings key={`thigh:${selected.path}`} path={selected.path} authored={thighInfo.authored} />
+              )}
               {wardrobeAvailable && (
                 <AvatarOutfitEditor
                   key={`wardrobe:${selected.path}:${activeCharacter?.id}`}

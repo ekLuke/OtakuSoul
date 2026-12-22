@@ -29,6 +29,7 @@ interface AvatarPreviewProps {
   /** Takes a picture by itself once the model shows (for models without a preview picture). */
   onAutoSnapshot?: (picture: string) => void;
   onMeshNames?: (names: string[]) => void;
+  onThighBulgeDetected?: (authored: number | null) => void;
   outfitPreview?: OutfitVisibility;
 }
 
@@ -37,7 +38,7 @@ const AUTO_SNAPSHOT_TRIES = 12;
 const AUTO_SNAPSHOT_MS = 1500;
 
 /** A live, movable preview of one model, with the same viewer as the chat. */
-export function AvatarPreview({ kind, path, captureRef, onAutoSnapshot, onMeshNames, outfitPreview }: AvatarPreviewProps) {
+export function AvatarPreview({ kind, path, captureRef, onAutoSnapshot, onMeshNames, onThighBulgeDetected, outfitPreview }: AvatarPreviewProps) {
   const { t, tEmotion } = useTranslation();
   const containerRef = useRef<HTMLDivElement>(null);
   const autoSnapshot = useRef(onAutoSnapshot);
@@ -116,7 +117,7 @@ export function AvatarPreview({ kind, path, captureRef, onAutoSnapshot, onMeshNa
           <GltfViewer key={path} {...props} />
         </Suspense>
       ) : (
-        <VrmViewer key={path} {...props} onMeshNames={onMeshNames} outfitPreview={outfitPreview} />
+        <VrmViewer key={path} {...props} onMeshNames={onMeshNames} onThighBulgeDetected={onThighBulgeDetected} outfitPreview={outfitPreview} />
       )}
     </div>
   );
