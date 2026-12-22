@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.8.6-beta.8]
+
+- Stabilize bone orientation during hand, waist and foot grabs, let the free leg hang more naturally, and smooth the transition into falling and landing.
+- Keep long hair moving with gravity when inverted, reduce unwanted body spring deformation, and improve crossed-leg sitting.
+- Relax stock idle and walking arms and hands while preserving authored animations.
+- Add a larger animation preview with zoom and reset controls, plus monitor-relative desktop avatar sizing.
+- Start llama.cpp and the GPU device probe without separate Windows console windows while preserving in-app server logs.
+
+
 ## [0.8.6-beta.7]
 
 - Preserve the exact bytes of signed motion patch fixtures on Windows so native signature tests remain reliable.
