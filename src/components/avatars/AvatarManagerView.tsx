@@ -11,9 +11,11 @@ import { radioGroupKeyDown, radioTabIndex } from '../../utils/radioGroup';
 import { AvatarActions } from '../settings/AvatarActions';
 import { toast } from '../ui/feedback';
 import { AvatarPreview } from './AvatarPreview';
+import { AvatarOutfitEditor } from './AvatarOutfitEditor';
+import { supportsWardrobe } from '../../services/avatarOutfits';
 import { PetFramingSettings } from './PetFramingSettings';
 import { importLive2dFromDialog, importVrmFromDialog } from './avatarImport';
-import { isVroidPath, usesLive2d, usesVrm, vroidAllowedFor, vroidId } from './avatarMatch';
+import { isVroidPath, resolveVrmPath, usesLive2d, usesVrm, vroidAllowedFor, vroidId } from './avatarMatch';
 import { VroidConditions, VroidHubPanel } from './VroidHubPanel';
 import { MotionPackOffer } from './MotionPackOffer';
 import type { VroidModel } from '../../types/generated/VroidModel';
@@ -121,6 +123,8 @@ export function AvatarManagerView() {
     'scannedVrms', 'scannedLive2ds', 'activeVrmPath', 'setActiveVrmPath', 'activeLive2dPath', 'setActiveLive2dPath',
     'refreshVrmModels', 'refreshLive2dModels', 'availableCharacters', 'assignCharacterAvatar', 'avatarMode', 'setAvatarMode',
   );
+  const activeCharacter = useAppStore((state) => state.activeCharacter);
+  const [meshInfo, setMeshInfo] = useState<{ path: string; names: string[] } | null>(null);
   const [filter, setFilter] = useState<Filter>('all');
   const [query, setQuery] = useState('');
   const [selectedPath, setSelectedPath] = useState<string | null>(null);
@@ -168,7 +172,11 @@ export function AvatarManagerView() {
   const shown = avatars.filter(
     (a) => !hidden.includes(a.path) && (filter === 'all' || a.kind === filter) && (!needle || a.name.toLowerCase().includes(needle)),
   );
-  const selected = avatars.find((a) => a.path === selectedPath && !hidden.includes(a.path)) ?? shown[0];
+  const currentVrm = resolveVrmPath(activeCharacter, scannedVrms, activeVrmPath);
+  const selected = avatars.find((a) => a.path === selectedPath && !hidden.includes(a.path))
+    ?? shown.find((a) => a.kind === 'vrm' && a.path === currentVrm) ?? shown[0];
+  const wardrobeAvailable = !!activeCharacter && selected?.kind === 'vrm'
+    && selected.path === currentVrm && supportsWardrobe(selected.path);
   const defaults: Record<AvatarKind, string | null> = { vrm: activeVrmPath, live2d: activeLive2dPath };
   const setDefault: Record<AvatarKind, (path: string | null) => void> = {
     vrm: setActiveVrmPath, live2d: setActiveLive2dPath,
@@ -393,6 +401,7 @@ export function AvatarManagerView() {
                   kind={selected.kind}
                   path={selected.path}
                   captureRef={capture}
+                  onMeshNames={wardrobeAvailable ? (names) => setMeshInfo({ path: selected.path, names }) : undefined}
                   onAutoSnapshot={
                     selected.previewImage || fresh[selected.path] ? undefined : (picture) => void savePicture(selected, picture, false)
                   }
@@ -442,6 +451,14 @@ export function AvatarManagerView() {
                   </p>
                 )}
               </div>
+
+              {wardrobeAvailable && (
+                <AvatarOutfitEditor
+                  key={`wardrobe:${selected.path}`}
+                  path={selected.path}
+                  meshes={meshInfo?.path === selected.path ? meshInfo.names : []}
+                />
+              )}
 
               {selected.kind === 'vrm' && <AccessoryPicker key={selected.path} modelPath={selected.path} />}
 

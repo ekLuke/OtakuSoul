@@ -67,13 +67,15 @@ export interface SitPoseSpec {
 
 const FINGERS = ['Index', 'Middle', 'Ring', 'Little'] as const;
 const SEGMENTS = ['Proximal', 'Intermediate', 'Distal'] as const;
-const UPPER_LIMB_WALK_BLEND = /^(left|right)(Shoulder|UpperArm|LowerArm|Hand)$/;
+const WALK_SHOULDER = /^(left|right)(Shoulder|UpperArm)$/;
+const WALK_FOREARM = /^(left|right)(LowerArm|Hand)$/;
 const WALK_FINGER_BONE = /^(left|right)(Thumb|Index|Middle|Ring|Little)(Metacarpal|Proximal|Intermediate|Distal)$/;
 
-/** Relax constant finger tracks and soften arm swings without replacing the clip's footwork. */
+/** Let feet follow the clip, but give a relaxed silhouette priority over the clip's arm spread. */
 export function walkRelaxationShare(bone: string, locomotionWeight: number): number {
   if (WALK_FINGER_BONE.test(bone)) return locomotionWeight;
-  if (UPPER_LIMB_WALK_BLEND.test(bone)) return locomotionWeight * 0.25;
+  if (WALK_SHOULDER.test(bone)) return locomotionWeight * 0.9;
+  if (WALK_FOREARM.test(bone)) return locomotionWeight * 0.8;
   return 0;
 }
 
@@ -88,6 +90,16 @@ const FINGER_SPREAD: Record<(typeof FINGERS)[number], number> = { Index: 0.85, M
 
 /** How far the lowered arm hangs down from the T-pose (radians around the body's front axis). */
 const ARM_DOWN = 1.25;
+/** About 13° clearance from the torso for a neutral, arms-at-sides walk. */
+const WALK_ARM_DOWN = 1.34;
+
+/** Lower an A-pose less than a T-pose; normalized bone axes don't straighten the rest offsets. */
+export function walkArmDrop(restElbow: { x: number; y: number } | null | undefined): number {
+  if (!restElbow || !Number.isFinite(restElbow.x) || !Number.isFinite(restElbow.y)
+      || Math.hypot(restElbow.x, restElbow.y) < 1e-5) return WALK_ARM_DOWN;
+  const restDown = Math.atan2(-restElbow.y, Math.abs(restElbow.x));
+  return Math.max(-0.2, Math.min(1.65, WALK_ARM_DOWN - restDown));
+}
 /** Thigh swing while walking (radians each way): the small steps of a calm stroll. */
 export const WALK_THIGH = 0.2;
 /** Leg length (hip to sole) as share of the model height. */
@@ -117,6 +129,8 @@ export interface BodyInput {
   rightArm: number;
   /** Phase of the walk cycle (radians), or null when standing. */
   walkPhase: number | null;
+  walkShare?: number;
+  walkArmDrops?: { left: number; right: number };
   /** Lag of the body behind the window's movement (from `BodySway`), about -1…1. */
   sway: { x: number; y: number };
   /** Where the figure looks (-1…1, smoothed): neck and chest turn a little along. */
@@ -250,7 +264,25 @@ function applyRelaxedFingers(
 }
 
 /** The procedural pose for this moment. */
-export function bodyPose({ t, leftArm, rightArm, walkPhase, sway, look, mood, speaking = false, breath: breathState }: BodyInput): BodyPose {
+export function bodyPose(input: BodyInput): BodyPose {
+  const { walkPhase, walkShare = 1 } = input;
+  if (walkPhase === null || walkShare >= 1) return fullBodyPose(input);
+  const standing = fullBodyPose({ ...input, walkPhase: null });
+  if (walkShare <= 0) return standing;
+  const walking = fullBodyPose(input);
+  for (const name of Object.keys(standing) as BodyBone[]) {
+    const rest = standing[name];
+    const step = walking[name];
+    if (rest && step) standing[name] = [
+      rest[0] + (step[0] - rest[0]) * walkShare,
+      rest[1] + (step[1] - rest[1]) * walkShare,
+      rest[2] + (step[2] - rest[2]) * walkShare,
+    ];
+  }
+  return standing;
+}
+
+function fullBodyPose({ t, leftArm, rightArm, walkPhase, walkArmDrops, sway, look, mood, speaking = false, breath: breathState }: BodyInput): BodyPose {
   const bias = postureForMood(mood);
   const breath = breathAt(t, breathState);
   const breathLag = breathAt(t, breathState, 0.25);
@@ -317,11 +349,14 @@ export function bodyPose({ t, leftArm, rightArm, walkPhase, sway, look, mood, sp
       -across * swing * 0.05,
       -dir * (0.02 + breath * 0.012 + bias.shoulderDrop - lift * 0.06),
     ];
-    const lagSide = sway.x * 0.5;
+    // During ground travel the window's lateral motion isn't a drag or a fall.
+    const lagSide = walking ? Math.max(-0.045, Math.min(0.045, sway.x * 0.08)) : sway.x * 0.5;
+    const armLift = walking ? Math.max(-0.04, Math.min(0.06, lift * 0.12)) : lift;
+    const armDown = walking ? (walkArmDrops?.[side] ?? WALK_ARM_DOWN) : ARM_DOWN;
     pose[`${side}UpperArm`] = [
       0.1 + swing,
       -across * (0.05 + 0.03 * drift(t - 0.15, seed + 1.3)),
-      -dir * (ARM_DOWN - breath * 0.015 + 0.04 * drift(t, seed + 1) - lift) + lagSide,
+      -dir * (armDown - breath * 0.015 + 0.04 * drift(t, seed + 1) - armLift) + lagSide,
     ];
     pose[`${side}LowerArm`] = [
       0.05 + 0.025 * drift(t - 0.2, seed + 2.3),
@@ -466,6 +501,17 @@ function legEulerXYZ(flex: number, abduct: number, extRot: number, out = 1): Eul
 }
 
 /**
+ * A planted leg in the sagittal plane. Keeping hip, knee and ankle in the same plane avoids
+ * twisting the lower leg or rolling the sole when the hips fold deeply on a floor seat.
+ */
+function plantedSeatLeg(pose: BodyPose, side: 'left' | 'right', leg: LegAngles) {
+  pose[`${side}UpperLeg`] = [-leg.flex, 0, 0];
+  pose[`${side}LowerLeg`] = [leg.bend, 0, 0];
+  pose[`${side}Foot`] = [leg.flex - leg.bend, 0, 0];
+  pose[`${side}Toes`] = [0, 0, 0];
+}
+
+/**
  * Berechnet eine realistische Sitzhaltung samt Hand-IK-Zielen aus 4 Boden- und 3 Kanten-Varianten.
  * Alle Knochenrotationen werden für die Ausrichtung des Rigs (`leftArm`) normalisiert.
  */
@@ -560,24 +606,28 @@ export function computeSitPose(
   } else if (seatPose === 'relaxedLegs' || seatPose === 'recovery') {
     // Asymmetrischer entspannter Bodensitz: linkes Bein angezogen, rechtes entspannt vorgeschoben
     const recovering = seatPose === 'recovery';
-    const bent = legReach(rigLegs, (recovering ? 0.82 : 0.45) * span, hipToAnkleDrop);
-    const ext = legReach(rigLegs, (recovering ? 0.91 : 0.72) * span, hipToAnkleDrop);
+    const bent = legReach(rigLegs, (recovering ? 0.82 : 0.63) * span, hipToAnkleDrop);
+    const ext = legReach(rigLegs, (recovering ? 0.91 : 0.82) * span, hipToAnkleDrop);
 
-    pose.hips = [0, 0.05, out * 0.025];
+    pose.hips = recovering ? [0, 0.05, out * 0.025] : [0, 0, 0];
     pose.spine = [0.15 + breath * 0.012, -0.03 + swayX * 0.055, -out * (0.02 - swayY * 0.012)];
     pose.chest = [0.06 + breath * 0.015, swayX * 0.03, -out * 0.01];
     pose.upperChest = [0.025 + Math.sin(t * 1.8 - 0.2) * 0.01, 0, 0];
     pose.neck = [-0.14 + swayY * 0.03 - breath * 0.008, swayX * 0.05, -out * (0.04 - swayY * 0.03)];
 
-    pose.leftUpperLeg = [-bent.flex, 0.05, -out * 0.02];
-    pose.leftLowerLeg = [bent.bend, 0, 0];
-    pose.leftFoot = [bent.flex - bent.bend, 0.05, 0];
-    pose.leftToes = [0.06, 0, 0];
-
-    pose.rightUpperLeg = [-ext.flex, -0.14, out * 0.08];
-    pose.rightLowerLeg = [ext.bend, 0, 0];
-    pose.rightFoot = [ext.flex - ext.bend + 0.08, -0.08, 0];
-    pose.rightToes = [0.08, 0, 0];
+    if (recovering) {
+      pose.leftUpperLeg = [-bent.flex, 0.05, -out * 0.02];
+      pose.leftLowerLeg = [bent.bend, 0, 0];
+      pose.leftFoot = [bent.flex - bent.bend, 0.05, 0];
+      pose.leftToes = [0.06, 0, 0];
+      pose.rightUpperLeg = [-ext.flex, -0.14, out * 0.08];
+      pose.rightLowerLeg = [ext.bend, 0, 0];
+      pose.rightFoot = [ext.flex - ext.bend + 0.08, -0.08, 0];
+      pose.rightToes = [0.08, 0, 0];
+    } else {
+      plantedSeatLeg(pose, 'left', bent);
+      plantedSeatLeg(pose, 'right', ext);
+    }
 
     leftHand = { alongLeg: 0.95, forwardOffset: 0.01, upOffset: 0.035, sideOffset: -0.01 };
     rightHand = { alongLeg: 0.55, forwardOffset: 0.01, upOffset: 0.03, sideOffset: -0.02 };
@@ -603,8 +653,8 @@ export function computeSitPose(
     rightHand = { alongLeg: 0.88, forwardOffset: 0.015, upOffset: 0.035, sideOffset: -0.025 };
   } else {
     // Lower the knees by moving the planted ankles forward, leaving room for skirt meshes.
-    const leftLeg = legReach(rigLegs, 0.68 * span, hipToAnkleDrop);
-    const rightLeg = legReach(rigLegs, 0.70 * span, hipToAnkleDrop);
+    const leftLeg = legReach(rigLegs, 0.74 * span, hipToAnkleDrop);
+    const rightLeg = legReach(rigLegs, 0.76 * span, hipToAnkleDrop);
 
     pose.hips = [0, 0, 0];
     pose.spine = [0.21 + breath * 0.012, swayX * 0.045, -swayY * 0.022];
@@ -612,15 +662,8 @@ export function computeSitPose(
     pose.upperChest = [0.03 + Math.sin(t * 1.8 - 0.2) * 0.01, 0, 0];
     pose.neck = [-0.19 + swayY * 0.03 - breath * 0.008, swayX * 0.04, out * (0.03 + swayY * 0.025)];
 
-    pose.leftUpperLeg = [-leftLeg.flex, 0.04, -out * 0.04];
-    pose.leftLowerLeg = [leftLeg.bend, 0, 0];
-    pose.leftFoot = [leftLeg.flex - leftLeg.bend, 0, 0];
-    pose.leftToes = [0.04, 0, 0];
-
-    pose.rightUpperLeg = [-rightLeg.flex, -0.03, out * 0.045];
-    pose.rightLowerLeg = [rightLeg.bend, 0, 0];
-    pose.rightFoot = [rightLeg.flex - rightLeg.bend, 0, 0];
-    pose.rightToes = [0.04, 0, 0];
+    plantedSeatLeg(pose, 'left', leftLeg);
+    plantedSeatLeg(pose, 'right', rightLeg);
 
     leftHand = { alongLeg: 1.28, forwardOffset: 0.04, upOffset: 0.01, sideOffset: -0.02 };
     rightHand = { alongLeg: 1.34, forwardOffset: 0.04, upOffset: -0.005, sideOffset: -0.02 };

@@ -4,6 +4,7 @@ pub mod app;
 pub mod avatar;
 pub mod characters;
 pub mod chat;
+pub mod wardrobe;
 pub mod companion;
 pub mod desktop_pet;
 pub mod ecosystem;

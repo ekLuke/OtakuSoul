@@ -96,7 +96,7 @@ export function createChatTurnsSlice(rt: ChatRuntime, set: ChatSet, get: ChatGet
         // A new variant comes from the same speaker as the reply it replaces.
         const setup = await rt.speakerSetup(activeChatId, speakerId, priorStored, preparation.signal);
         const prompt = await waitWithAbort(
-          () => resolvePromptWithLore(get(), setup.flat, undefined, preparation.signal, setup.speaker),
+          () => resolvePromptWithLore(get(), setup.flat, undefined, preparation.signal, setup.speaker, 'chat'),
           preparation.signal,
         );
         if (!rt.inContext(activeChatId, activeCharacter.id)) return;
@@ -212,7 +212,7 @@ export function createChatTurnsSlice(rt: ChatRuntime, set: ChatSet, get: ChatGet
         const setup = await rt.speakerSetup(activeChatId, speakerId, historyStored, preparation.signal);
         const historyFlat = setup.flat;
         const prompt = await waitWithAbort(
-          () => resolvePromptWithLore(get(), historyFlat, undefined, preparation.signal, setup.speaker),
+          () => resolvePromptWithLore(get(), historyFlat, undefined, preparation.signal, setup.speaker, 'chat'),
           preparation.signal,
         );
         if (!rt.inContext(activeChatId, activeCharacter.id)) return;

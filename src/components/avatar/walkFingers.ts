@@ -9,6 +9,8 @@ const EPS = 1e-12;
 export interface FingerHinge {
   axis: Vector3;
   flex: number;
+  /** Keep neighboring digits from changing their curl in perfect lockstep. */
+  phaseOffset: number;
 }
 
 /** Infer flexion from normalized rest offsets: three-vrm aligns the axes of the nodes, not
@@ -53,7 +55,7 @@ export function measureWalkFingers(humanoid: Pick<VRMHumanoid, 'getNormalizedBon
         if (direction.lengthSq() < EPS) return;
         const axis = direction.normalize().cross(normal);
         if (axis.lengthSq() < EPS) return;
-        hinges.set(name, { axis: axis.normalize(), flex: FLEX[segment]! * (0.85 + f * 0.07) });
+        hinges.set(name, { axis: axis.normalize(), flex: FLEX[segment]! * (0.85 + f * 0.07), phaseOffset: f * 0.14 + segment * 0.08 });
       });
     });
   }

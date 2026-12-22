@@ -114,6 +114,7 @@ export function usePetWindowPhysics({
   const physicsRead = useRef<Promise<void> | null>(null);
   /** Walking direction, times the pace (running). */
   const walkDirection = useRef(0);
+  const floorGait = useRef(0);
   /** Top edges of the other windows to stand on (empty outside Windows). */
   const platforms = useRef<Platform[]>([]);
   /** The first list of window edges came (see `PLATFORMS_WAIT_MS`). */
@@ -345,6 +346,7 @@ export function usePetWindowPhysics({
     if (edgeRoom > 0) sinkEase.set(Math.max(0, (sink.current - height() * PET_FEET_SHARE * feet) / edgeRoom));
     /** Walking speed (share of `WALK_PACE`, signed): it gets going and stops over `WALK_RAMP_S`. */
     let gait = 0;
+    floorGait.current = 0;
     const step = window.setInterval(() => {
       const now = performance.now();
       const dt = Math.min(0.1, (now - last) / 1000);
@@ -363,6 +365,7 @@ export function usePetWindowPhysics({
       ) {
         // Held, dragged or paused: it starts from standing afterwards.
         gait = 0;
+        floorGait.current = 0;
         return;
       }
       // The last move is still on its way (one `setPosition` at a time).
@@ -388,11 +391,14 @@ export function usePetWindowPhysics({
         prefsRef.current.rideWindows,
         { keepInside: peekRef.current === 0, peek: peekRef.current, ledges: true },
       );
+      let seamStep = 0;
       if (settling && result.grounded && !result.onLedge) {
         const { body: next } = result;
         const target = restingMonitorX(next, windowSize.current, monitors.current, monitorScale.current);
         if (target) {
-          next.x = settleMonitorX(next.x, target.x, height(), dt);
+          const before = next.x;
+          next.x = settleMonitorX(before, target.x, height(), dt);
+          seamStep = Math.sign(next.x - before) * 0.5;
           if (target.releaseSupport) {
             releasedSupport = next.support;
             next.support = null;
@@ -448,6 +454,7 @@ export function usePetWindowPhysics({
         gait = 0;
         behavior.bumped(result.wall, now);
       }
+      floorGait.current = result.grounded && !result.onLedge ? (gait || seamStep) : 0;
       // Sitting on an edge: the window sinks below it so the hanging legs show (eased like the pose).
       // Standing, it sinks so the feet touch the floor (`windowSink`); eased, so landing on or
       // letting go of a ledge does not jump.
@@ -564,6 +571,7 @@ export function usePetWindowPhysics({
       const target = primaryPetPosition(workArea, current, scale, monitor.scaleFactor);
       await within(win.setPosition(new PhysicalPosition(target.x, target.y)));
       walkDirection.current = 0;
+      floorGait.current = 0;
       comeTarget.current = null;
       goal.current = null;
       behavior.relocated(performance.now());
@@ -712,6 +720,8 @@ export function usePetWindowPhysics({
     walkDirection.current = dir;
   }, []);
 
+  const finishingGait = useCallback(() => floorGait.current, []);
+
   const restStepDirection = useCallback((): -1 | 0 | 1 => {
     const current = body.current;
     if (!prefsRef.current.physics || !current || current.ledge || drag.current || held.current || peekRef.current !== 0) return 0;
@@ -799,6 +809,7 @@ export function usePetWindowPhysics({
     setPlatforms,
     setWalkDirection,
     restStepDirection,
+    finishingGait,
     place: standingAt,
     setPeer,
     setSpot,

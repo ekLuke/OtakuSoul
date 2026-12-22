@@ -143,6 +143,7 @@ import { PetMenuLayer } from './pet/PetMenuLayer';
 import { PetFootprints, stepFootprints, type PetFootprint } from './pet/petFootprints';
 import { PetFoodLayer } from './pet/PetFoodLayer';
 import { applyTestHang } from './pet/petTestHang';
+import { finishWalkFrame } from './pet/petBehaviorModel';
 import { usePetFrame } from './pet/usePetFrame';
 import { usePetFootDrag } from './pet/usePetFootDrag';
 import { usePetPointer } from './pet/usePetPointer';
@@ -322,6 +323,7 @@ export const DesktopPet: React.FC = () => {
     setPlatforms,
     setWalkDirection,
     restStepDirection,
+    finishingGait,
     place,
     setPeer,
     setSpot,
@@ -672,13 +674,10 @@ export const DesktopPet: React.FC = () => {
       if (awayRef.current) return;
       behavior.setDrive({ ...driveRef.current, night: isNightHour(new Date().getHours()) });
       const { frame: requestedFrame, cues } = behavior.tick(now);
-      // The physical last step off a monitor seam is still transit, not a seat.
-      // Keep the visual walking pose until the whole figure fits without changing the route.
+      // A stop removes walking intent immediately, but the window brakes for another step.
+      // Choose the visual pose from actual floor motion, not just the next requested action.
       const nudge = requestedFrame.mode === 'sitting' || requestedFrame.seat ? restStepDirection() : 0;
-      const frame = nudge ? {
-        ...requestedFrame, mode: 'walking' as const, loop: 'walk' as const,
-        seat: null, seatPose: null, turn: nudge * 0.45,
-      } : requestedFrame;
+      const frame = finishWalkFrame(requestedFrame, finishingGait(), nudge);
       applyFrame(frame);
       soundFrame(frame, now);
       lifeRef.current.settled(frame.mode);
@@ -761,7 +760,7 @@ export const DesktopPet: React.FC = () => {
       }
     }, BEHAVIOR_TICK_MS);
     return () => window.clearInterval(timer);
-  }, [behavior, attention, say, playLocalGesture, startJump, scout, walkTo, leapTo, settleDrag, setWalkDirection, restStepDirection, onPeerCue, askRemark, comeHere, kickSupport, headEnd, windowAt, applyFrame, soundFrame, ballTick, onBallCue]);
+  }, [behavior, attention, say, playLocalGesture, startJump, scout, walkTo, leapTo, settleDrag, setWalkDirection, restStepDirection, finishingGait, onPeerCue, askRemark, comeHere, kickSupport, headEnd, windowAt, applyFrame, soundFrame, ballTick, onBallCue]);
 
   // State, voice and pointer from the main window and the backend.
   useEffect(() => {

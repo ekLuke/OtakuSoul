@@ -630,6 +630,7 @@ pub fn run() {
             commands::chat::set_chat_members,
             commands::chat::set_chat_relations,
             commands::chat::route_group_chat,
+            commands::wardrobe::recommend_wardrobe,
             commands::chat::fetch_openrouter_models,
             commands::llm::load_llm_presets,
             commands::llm::save_llm_preset,

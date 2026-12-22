@@ -743,8 +743,24 @@ export function loadHiddenParts(model: string): string[] {
   return loadAllHiddenParts()[model] ?? [];
 }
 
-export function saveHiddenParts(model: string, names: string[]) {
-  savePerModel(PARTS_KEY, model, names);
+const HIDDEN_PARTS_EVENT = 'otakusoul-hidden-parts';
+
+export function saveHiddenParts(model: string, names: string[]): boolean {
+  if (!savePerModel(PARTS_KEY, model, names)) return false;
+  window.dispatchEvent(new CustomEvent(HIDDEN_PARTS_EVENT, { detail: model }));
+  return true;
+}
+
+/** Local window and other WebViews both follow the model's visibility. */
+export function onHiddenPartsChange(listener: (model: string | undefined) => void): () => void {
+  const local = (event: Event) => listener((event as CustomEvent<string>).detail);
+  const remote = (event: StorageEvent) => { if (event.key === PARTS_KEY || event.key === null) listener(undefined); };
+  window.addEventListener(HIDDEN_PARTS_EVENT, local);
+  window.addEventListener('storage', remote);
+  return () => {
+    window.removeEventListener(HIDDEN_PARTS_EVENT, local);
+    window.removeEventListener('storage', remote);
+  };
 }
 
 function savePerModel(key: string, model: string, names: string[]) {
@@ -753,8 +769,10 @@ function savePerModel(key: string, model: string, names: string[]) {
     if (names.length > 0) all[model] = names;
     else delete all[model];
     localStorage.setItem(key, JSON.stringify(all));
+    return true;
   } catch {
     // Only a convenience: the parts show again (the accessories come off) next time.
+    return false;
   }
 }
 

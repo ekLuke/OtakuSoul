@@ -33,3 +33,17 @@ export class GaitMeter {
     return this.gait;
   }
 }
+
+/** Match the imported walk-to-idle crossfade; don't keep advancing a step after stopping. */
+const WALK_POSE_FADE_S = 0.35;
+
+export class WalkPoseBlend {
+  private progress = 0;
+
+  update(walking: boolean, standing: boolean, delta: number): number {
+    if (!walking && !standing) this.progress = 0;
+    else this.progress = Math.max(0, Math.min(1, this.progress + (walking ? 1 : -1) * delta / WALK_POSE_FADE_S));
+    // Smoothstep avoids sudden changes of angular speed as the blend starts or ends.
+    return this.progress * this.progress * (3 - 2 * this.progress);
+  }
+}

@@ -488,11 +488,23 @@ impl InferenceClient {
         request: ChatRequest,
         schema: &crate::modules::structured_output::ResponseSchema,
     ) -> Result<String, String> {
+        self.generate_schema_with_client(request, schema, reqwest::Client::new())
+            .await
+    }
+
+    /// A caller with a narrower network policy can supply its own client.
+    pub(crate) async fn generate_schema_with_client(
+        &self,
+        request: ChatRequest,
+        schema: &crate::modules::structured_output::ResponseSchema,
+        client: reqwest::Client,
+    ) -> Result<String, String> {
         // `OTAKUSOUL_JSON_SCHEMA=off` sends no schema (comparison runs, providers that misbehave).
-        if std::env::var("OTAKUSOUL_JSON_SCHEMA").is_ok_and(|v| v.eq_ignore_ascii_case("off")) {
-            return self.generate_direct_with(request, None).await;
-        }
-        self.generate_direct_with(request, Some(schema)).await
+        let schema = (!std::env::var("OTAKUSOUL_JSON_SCHEMA")
+            .is_ok_and(|v| v.eq_ignore_ascii_case("off")))
+        .then_some(schema);
+        self.generate_direct_with_client(request, schema, client)
+            .await
     }
 
     async fn generate_direct_with(
@@ -500,12 +512,20 @@ impl InferenceClient {
         request: ChatRequest,
         schema: Option<&crate::modules::structured_output::ResponseSchema>,
     ) -> Result<String, String> {
+        self.generate_direct_with_client(request, schema, reqwest::Client::new())
+            .await
+    }
+
+    async fn generate_direct_with_client(
+        &self,
+        request: ChatRequest,
+        schema: Option<&crate::modules::structured_output::ResponseSchema>,
+        client: reqwest::Client,
+    ) -> Result<String, String> {
         let provider = crate::modules::providers::ProviderRegistry::detect_provider(
             &request.endpoint_url,
             request.provider.as_ref(),
         );
-
-        let client = reqwest::Client::new();
         let request = resolve_dry_window(&client, request, &provider).await;
         let (client_ref, request_ref) = (&client, &request);
         let send = move |schema| async move {

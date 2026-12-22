@@ -1,5 +1,6 @@
 import { api } from '../services/api';
 import { soundFx } from '../services/soundFx';
+import { outfitPromptContext, type OutfitSurface } from '../services/avatarOutfits';
 import { waitWithAbort } from '../utils/cancellation';
 import { chatLorebooks } from '../utils/lorebookUsage';
 import { memoryIdFor } from '../utils/groupChat';
@@ -38,6 +39,7 @@ export async function resolvePromptWithLore(
   latestUserText?: string,
   signal?: AbortSignal,
   speaker?: PromptSpeaker,
+  outfitSurface?: OutfitSurface,
 ): Promise<ResolvedPrompt> {
   signal?.throwIfAborted();
   const {
@@ -165,7 +167,11 @@ export async function resolvePromptWithLore(
     emotion_tags: true,
     avatar_moods: avatarShowsMoods(state, activeCharacter) || undefined,
   }), signal);
-  return { ...assembled, hits };
+  const wardrobe = outfitSurface && activeCharacter.id === chatCharacter.id
+    ? outfitPromptContext(state, activeCharacter.id, outfitSurface)
+      ?? 'No wardrobe metadata is verified for your current avatar. Do not invent its clothes or coverage; only use details the user has provided.'
+    : undefined;
+  return { ...assembled, system: wardrobe ? [assembled.system, wardrobe].filter(Boolean).join('\n\n') : assembled.system, hits };
 }
 
 /** Search text for recalling memories: the last two user messages and the last reply. */
@@ -238,7 +244,7 @@ export function idleSeconds(messages: { role: string; created_at: number }[], no
 }
 
 /** Endpoint, key, model and provider of the chat model the user selected (local or cloud). */
-export function llmTarget(state: AppStoreState) {
+export function llmTarget(state: Pick<AppStoreState, 'selectedBackend' | 'cloudEndpoint' | 'cloudApiKey' | 'cloudModel' | 'cloudProvider' | 'serverConfig'>) {
   const cloud = state.selectedBackend === 'cloud';
   return {
     endpoint_url: cloud

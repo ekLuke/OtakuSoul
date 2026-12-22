@@ -375,7 +375,7 @@ export class AvatarMotionPlayer implements Dancer {
 
   /** The current walk clip's blend, never a seated/idle pose or a gesture. */
   get locomotionWeight(): number {
-    return this.loopRole === 'walk' && !this.gesture && this.loop?.isRunning()
+    return this.loopRole === 'walk' && !this.gesture && this.loop?.enabled && this.loop.isScheduled()
       ? this.loop.getEffectiveWeight()
       : 0;
   }
@@ -383,7 +383,12 @@ export class AvatarMotionPlayer implements Dancer {
   /** 0 = only the procedural pose, 1 = only the animations. */
   get bodyWeight(): number {
     let weight = 0;
-    for (const action of [this.idle, this.gesture, this.loop]) if (action?.isRunning()) weight += action.getEffectiveWeight();
+    for (const action of [this.idle, this.gesture, this.loop]) {
+      // A walk action can have timeScale=0 at the final footfall but still drives a weighted pose.
+      if (action?.isRunning() || (action && action === this.loop && this.loopRole === 'walk' && action.enabled && action.isScheduled())) {
+        weight += action.getEffectiveWeight();
+      }
+    }
     // A gesture fading out after its end is no longer running but still blends.
     for (const clip of this.allClips()) {
       const action = this.mixer.existingAction(clip);

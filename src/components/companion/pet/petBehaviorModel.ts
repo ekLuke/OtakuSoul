@@ -276,6 +276,18 @@ export const WALK_MS: [number, number] = [3000, 7000];
 export const SIT_MS: [number, number] = [12_000, 30_000];
 /** How far the figure turns into its walking direction (about 50°, the face stays visible). */
 export const WALK_TURN = 0.9;
+
+/** The feet finish braking before the avatar faces forward or starts to sit. Visual only. */
+export function finishWalkFrame(frame: PetFrame, finishing: number, seam: -1 | 0 | 1): PetFrame {
+  if (frame.walk !== 0 || (frame.mode !== 'idle' && frame.mode !== 'sitting') ||
+      (frame.loop !== null && frame.loop !== 'sit') || frame.hang || frame.recover || frame.hands || frame.hop) return frame;
+  const direction = Math.sign(finishing) || seam;
+  return direction ? {
+    ...frame, mode: 'walking', loop: 'walk', seat: null, seatPose: null,
+    turn: direction * (finishing ? WALK_TURN : 0.45),
+  } : frame;
+}
+
 /** Seated, the figure turns to the side (about 75°): seen in profile, the face still a little. */
 export const SIT_TURN = 1.3;
 /** Turned to the other pet. */

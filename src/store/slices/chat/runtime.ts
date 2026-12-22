@@ -213,7 +213,7 @@ export function createChatRuntime(set: ChatSet, get: ChatGet) {
     await waitWithAbort(() => get().ensureLocalAi(), preparation.signal);
     const setup = await speakerSetup(chatId, speakerId, history, preparation.signal);
     const prompt = await waitWithAbort(
-      () => resolvePromptWithLore(get(), setup.flat, run.latestUserText, preparation.signal, setup.speaker),
+      () => resolvePromptWithLore(get(), setup.flat, run.latestUserText, preparation.signal, setup.speaker, run.talk ? 'desktop' : 'chat'),
       preparation.signal,
     );
     if (!inContext(chatId, charId)) return null;

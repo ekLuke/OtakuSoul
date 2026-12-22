@@ -27,6 +27,7 @@ interface AvatarPreviewProps {
   captureRef?: MutableRefObject<(() => string | null) | null>;
   /** Takes a picture by itself once the model shows (for models without a preview picture). */
   onAutoSnapshot?: (picture: string) => void;
+  onMeshNames?: (names: string[]) => void;
 }
 
 /** Tries for a picture this often, `AUTO_SNAPSHOT_MS` apart (large models load for a while). */
@@ -34,7 +35,7 @@ const AUTO_SNAPSHOT_TRIES = 12;
 const AUTO_SNAPSHOT_MS = 1500;
 
 /** A live, movable preview of one model, with the same viewer as the chat. */
-export function AvatarPreview({ kind, path, captureRef, onAutoSnapshot }: AvatarPreviewProps) {
+export function AvatarPreview({ kind, path, captureRef, onAutoSnapshot, onMeshNames }: AvatarPreviewProps) {
   const { t, tEmotion } = useTranslation();
   const containerRef = useRef<HTMLDivElement>(null);
   const autoSnapshot = useRef(onAutoSnapshot);
@@ -112,7 +113,7 @@ export function AvatarPreview({ kind, path, captureRef, onAutoSnapshot }: Avatar
           <GltfViewer key={path} {...props} />
         </Suspense>
       ) : (
-        <VrmViewer key={path} {...props} />
+        <VrmViewer key={path} {...props} onMeshNames={onMeshNames} />
       )}
     </div>
   );

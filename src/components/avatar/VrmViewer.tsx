@@ -14,9 +14,12 @@ import type { AvatarMotion } from '../../types';
 import type { GestureRequest, LoopRole } from '../../utils/avatarGestures';
 import { loadMotionClip, AvatarMotionPlayer } from './vrmMotions';
 import type { FigureTouch } from './avatarTouch';
-import { createAvatarStage, createBlinker, neverCull, type AvatarStage } from './avatarStage';
+import { createAvatarStage, createBlinker, meshNames, neverCull, type AvatarStage } from './avatarStage';
+import { loadHiddenParts, onHiddenPartsChange } from '../../services/desktopPet';
+import { supportsWardrobe } from '../../services/avatarOutfits';
 import { AvatarViewerChrome } from './AvatarViewerChrome';
-import { bodyPose, Breathing, BodySway, computeSitPose, resolveSeatPose, squatLegs, walkBob, walkRelaxationShare, WALK_CYCLE_HZ, type BodyBone, type LegLengths, type SeatPose } from './proceduralBody';
+import { bodyPose, Breathing, BodySway, computeSitPose, resolveSeatPose, squatLegs, walkArmDrop, walkBob, walkRelaxationShare, WALK_CYCLE_HZ, type BodyBone, type LegLengths, type SeatPose } from './proceduralBody';
+import { FACE_ALIASES, findFaceFallbacks, type FaceMorphBind } from './vrmFaceFallback';
 import { measureWalkFingers } from './walkFingers';
 import { PET_EDGE_SEAT, petLedgeHeight } from '../../services/avatarViewState';
 import {
@@ -54,13 +57,15 @@ import {
 } from './handTimeline';
 import { FLOOR_CUPS, PLACE_MS, handHeight, placeMotion, swapMotion } from '../../games/shells';
 import { HangRig, isSkirtJoint } from './petHang';
-import { GaitMeter } from './gait';
+import { GaitMeter, WalkPoseBlend } from './gait';
 import type { Hang, Recover } from './hangTimeline';
 import { useAvatarMotions } from './useAvatarMotions';
 import { createWingIdle } from './wingIdle';
 
 export interface AvatarViewerProps {
   modelPath: string;
+  /** Wardrobe editor: names of the meshes in the loaded VRM (not a filename guess). */
+  onMeshNames?: (names: string[]) => void;
   /** VRM expression of the current emotion (neutral, happy, angry, sad, surprised, relaxed). */
   emotion?: string;
   isSpeaking?: boolean;
@@ -161,39 +166,13 @@ const ROMANCE_VRM_BASE: Record<string, { baseMood: string; weight: number }> = {
 
 /** Candidate expression names on the VRM model for specific romance/extra emotions. */
 const ROMANCE_EXPRESSIONS: Record<string, string[]> = {
-  blush: ['blush', 'Blush', 'cheek', 'Cheek', 'fcl_all_blush', 'Fcl_ALL_Blush'],
-  aroused: ['aroused', 'Aroused', 'blush', 'Blush', 'cheek', 'Cheek', 'heartEyes', 'HeartEyes', 'hearteyes', 'heart_eyes'],
-  seductive: ['seductive', 'Seductive', 'smug', 'Smug', 'wink', 'Wink'],
-  ecstasy: ['ecstasy', 'Ecstasy', 'blush', 'Blush', 'heartEyes', 'HeartEyes'],
-  afterglow: ['afterglow', 'Afterglow', 'blush', 'Blush', 'cheek', 'Cheek'],
+  blush: [...FACE_ALIASES.blush],
+  aroused: ['aroused', 'Aroused', ...FACE_ALIASES.blush, ...FACE_ALIASES.heartEyes],
+  seductive: ['seductive', 'Seductive', ...FACE_ALIASES.smug, 'wink', 'Wink'],
+  ecstasy: ['ecstasy', 'Ecstasy', ...FACE_ALIASES.blush, ...FACE_ALIASES.heartEyes],
+  afterglow: ['afterglow', 'Afterglow', ...FACE_ALIASES.blush],
 };
 const ALL_ROMANCE_NAMES = Array.from(new Set(Object.values(ROMANCE_EXPRESSIONS).flat()));
-
-interface MorphBind {
-  mesh: THREE.Mesh;
-  index: number;
-  kind: 'blush' | 'heartEyes' | 'smug';
-}
-
-function findMorphBinds(scene: THREE.Object3D): MorphBind[] {
-  const binds: MorphBind[] = [];
-  scene.traverse((obj) => {
-    const mesh = obj as THREE.Mesh;
-    if (mesh.isMesh && mesh.morphTargetDictionary && mesh.morphTargetInfluences) {
-      for (const [name, index] of Object.entries(mesh.morphTargetDictionary)) {
-        const lower = name.toLowerCase();
-        if (lower.includes('blush') || lower.includes('cheek')) {
-          binds.push({ mesh, index, kind: 'blush' });
-        } else if (lower.includes('heart') && (lower.includes('eye') || lower.includes('form'))) {
-          binds.push({ mesh, index, kind: 'heartEyes' });
-        } else if (lower.includes('smug')) {
-          binds.push({ mesh, index, kind: 'smug' });
-        }
-      }
-    }
-  });
-  return binds;
-}
 
 export const VrmViewer = ({
   modelPath,
@@ -203,6 +182,7 @@ export const VrmViewer = ({
   gesture = null,
   onPickEmotion = () => {},
   onTouch,
+  onMeshNames,
   pet,
   loop = null,
   dance = null,
@@ -216,6 +196,10 @@ export const VrmViewer = ({
   const { t } = useTranslation();
   const containerRef = useRef<HTMLDivElement>(null);
   const onTouchRef = useRef(onTouch);
+  const onMeshNamesRef = useRef(onMeshNames);
+  useEffect(() => {
+    onMeshNamesRef.current = onMeshNames;
+  }, [onMeshNames]);
   useEffect(() => {
     onTouchRef.current = onTouch;
   }, [onTouch]);
@@ -278,13 +262,14 @@ export const VrmViewer = ({
 
     let audioVisemes: Visemes = { ...SILENT_VISEMES };
     const mouth: Visemes = { ...SILENT_VISEMES };
+    let walkArmDrops: { left: number; right: number } | undefined;
     let walkFingerHinges: ReturnType<typeof measureWalkFingers> | undefined;
     let leftArmDirection = 1;
     let rightArmDirection = -1;
     let vrm: VRM | null = null;
     /** Hanging and getting up (desktop pet only), made once the model is loaded. */
     let hangRig: HangRig | null = null;
-    let morphBinds: MorphBind[] = [];
+    let morphBinds: FaceMorphBind[] = [];
     const cleanupAudio = audioPlayer.onAudioFrame((_amplitude, visemes) => {
       audioVisemes = visemes;
     });
@@ -292,6 +277,11 @@ export const VrmViewer = ({
     stage.setTapHandler((touch) => onTouchRef.current?.(touch));
     resetViewRef.current = stage.resetView;
     petRef.current?.onStage(stage);
+    const syncParts = () => stage.setHiddenParts(loadHiddenParts(modelPath));
+    const stopParts = supportsWardrobe(modelPath)
+      ? onHiddenPartsChange((changed) => { if (!changed || changed === modelPath) syncParts(); })
+      : undefined;
+    if (stopParts) syncParts();
 
     const loader = new GLTFLoader();
     loader.register((parser) => new VRMLoaderPlugin(parser));
@@ -341,11 +331,17 @@ export const VrmViewer = ({
         leftArmDirection = Math.sign(loaded.humanoid.getNormalizedBoneNode('leftLowerArm')?.position.x ?? 1) || 1;
         rightArmDirection = Math.sign(loaded.humanoid.getNormalizedBoneNode('rightLowerArm')?.position.x ?? -1) || -1;
 
+        walkArmDrops = {
+          left: walkArmDrop(loaded.humanoid.getNormalizedBoneNode('leftLowerArm')?.position),
+          right: walkArmDrop(loaded.humanoid.getNormalizedBoneNode('rightLowerArm')?.position),
+        };
         walkFingerHinges = measureWalkFingers(loaded.humanoid);
         vrm = loaded;
-        morphBinds = findMorphBinds(loaded.scene);
+        morphBinds = findFaceFallbacks(loaded.scene, loaded.expressionManager);
         neverCull(loaded.scene);
         stage.scene.add(loaded.scene);
+        onMeshNamesRef.current?.(meshNames(loaded.scene, true));
+        if (stopParts) syncParts(); // Hide inactive garments before the first rendered frame.
         motionPlayerRef.current = new AvatarMotionPlayer(loaded.scene, () => setPlayingGesture(''), true);
         setLoadedVrm(loaded);
 
@@ -395,6 +391,9 @@ export const VrmViewer = ({
     const breathing = new Breathing();
     let walkPhase = 0;
     const gaitMeter = new GaitMeter();
+    const walkPoseBlend = new WalkPoseBlend();
+    let lastWalkClipWeight = 0;
+    const fingerQuaternion = new THREE.Quaternion();
     /** Model height (top of its bounds) and the hips' rest height, for the dip while walking. */
     let modelHeight = 0;
     let hipsRestY: number | null = null;
@@ -517,20 +516,23 @@ export const VrmViewer = ({
       const animated = motionPlayer?.bodyWeight ?? 0;
       // Idle and talking motions keep their upper body, but not their legs and hips (see CALM_BONES).
       const calm = motionPlayer?.standingWeight ?? 0;
-      const locomotion = motionPlayer?.locomotionWeight ?? 0;
       const walking = loopRef.current === 'walk';
-      const relaxedWalkHands = walking && !motionPlayer?.isPlayingGesture && !handsRef.current && !hangRef.current;
+      const freePose = !motionPlayer?.isPlayingGesture && !handsRef.current && !hangRef.current
+        && !seatRef.current && !recoverRef.current;
+      const walkShare = walkPoseBlend.update(walking && freePose, !loopRef.current && freePose, delta);
+      if (walking) lastWalkClipWeight = motionPlayer?.locomotionWeight ?? 0;
+      const locomotion = freePose ? lastWalkClipWeight * (walking ? 1 : walkShare) : 0;
       const pose = (name: Parameters<typeof model.humanoid.getNormalizedBoneNode>[0], x: number, y: number, z: number) => {
         const bone = model.humanoid.getNormalizedBoneNode(name);
         // The procedural share of this bone: what no motion drives, plus the calm legs of standing loops.
         const share = Math.min(1, 1 - animated + (CALM_BONES.has(name) ? calm : walkRelaxationShare(name, locomotion)));
         if (!bone || share <= 0.001) return;
-        const hinge = relaxedWalkHands ? walkFingerHinges?.get(name) : undefined;
+        poseQuaternion.setFromEuler(poseEuler.set(x, y, z));
+        const hinge = walkShare > 0 ? walkFingerHinges?.get(name) : undefined;
         if (hinge) {
           const phase = walkPhase + (name.startsWith('right') ? Math.PI : 0);
-          poseQuaternion.setFromAxisAngle(hinge.axis, hinge.flex * (1 + 0.08 * Math.sin(phase - 0.65)));
-        } else {
-          poseQuaternion.setFromEuler(poseEuler.set(x, y, z));
+          fingerQuaternion.setFromAxisAngle(hinge.axis, hinge.flex * (1 + 0.08 * Math.sin(phase - 0.65 - hinge.phaseOffset)));
+          poseQuaternion.slerp(fingerQuaternion, walkShare);
         }
         if (share >= 0.999) bone.quaternion.copy(poseQuaternion);
         else bone.quaternion.slerp(poseQuaternion, share);
@@ -556,7 +558,9 @@ export const VrmViewer = ({
         t: elapsed,
         leftArm: leftArmDirection,
         rightArm: rightArmDirection,
-        walkPhase: walking ? walkPhase : null,
+        walkPhase: walkShare > 0 ? walkPhase : null,
+        walkShare,
+        walkArmDrops,
         sway: sway.offset,
         look: { x: neckX, y: neckY },
         mood: emotionRef.current,
@@ -565,11 +569,10 @@ export const VrmViewer = ({
       });
       for (const [bone, [x, y, z]] of Object.entries(body)) pose(bone as BodyBone, x, y, z);
       // The hips dip between steps (only without a motion, which moves them itself).
-      if (hips && hipsRestY !== null && animated <= 0.001) {
-        hips.position.y = hipsRestY + walkBob(walking ? walkPhase : null) * modelHeight;
-      } else if (hips && hipsRestY !== null && calm > 0.001) {
-        // Straight legs again: the hips go back up from the motion's knee-bend crouch.
-        hips.position.y = THREE.MathUtils.lerp(hips.position.y, hipsRestY, calm);
+      if (hips && hipsRestY !== null) {
+        // Standing clips are kept at rest height; procedural steps return there gradually.
+        hips.position.y = THREE.MathUtils.lerp(hips.position.y, hipsRestY, calm)
+          + walkBob(walkPhase) * modelHeight * walkShare * (1 - animated);
       }
       // Desktop pet sitting on the ground: legs and hips go to the sitting pose over whatever
       // moved them (procedural or a motion), eased in and out.
@@ -1223,6 +1226,8 @@ export const VrmViewer = ({
       resetViewRef.current = null;
       petRef.current?.onStage(null);
       cleanupAudio();
+      stopParts?.();
+      stage.setHiddenParts([]); // Restore mesh visibility before the model goes back to its cache.
       stage.dispose();
       motionPlayerRef.current?.dispose();
       motionPlayerRef.current = null;

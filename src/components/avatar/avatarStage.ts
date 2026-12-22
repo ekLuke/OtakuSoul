@@ -145,10 +145,18 @@ export type PetFigure = Pick<
   Partial<Pick<AvatarStage, 'setAmbientTint' | 'listParts' | 'setHiddenParts' | 'setAccessories' | 'setShadowFloor' | 'setActivity' | 'setHangHold' | 'headNow' | 'mouthNow'>>;
 
 /** Names of all meshes under `root`, each once, in scene order (empty names left out); worn accessories are no parts. */
-export function meshNames(root: THREE.Object3D): string[] {
+export function meshNames(root: THREE.Object3D, initiallyVisible = false): string[] {
   const names: string[] = [];
   traverseFigure(root, (node) => {
-    if ((node as THREE.Mesh).isMesh && node.name && !names.includes(node.name)) names.push(node.name);
+    if (!(node as THREE.Mesh).isMesh || !node.name || names.includes(node.name)) return;
+    if (initiallyVisible) {
+      // The wardrobe can unhide parts it controls, but cannot enable nodes hidden by the model.
+      for (let part: THREE.Object3D | null = node; part; part = part.parent) {
+        if (!part.visible) return;
+        if (part === root) break;
+      }
+    }
+    names.push(node.name);
   });
   return names;
 }
@@ -372,15 +380,16 @@ export function createAvatarStage(container: HTMLElement, modelPath: string, opt
   /** Mesh names the user hid; applied again once the model is framed (it loads after the stage is made). */
   let hiddenParts = new Set<string>();
   /** Meshes this hid, so showing them again never touches a mesh the model itself keeps invisible. */
-  const hiddenByUser = new Set<THREE.Object3D>();
+  const hiddenByUser = new Map<THREE.Object3D, boolean>();
   const applyHiddenParts = () => {
     traverseFigure(scene, (node) => {
       if (!(node as THREE.Mesh).isMesh || !node.name) return;
       if (hiddenParts.has(node.name)) {
+        if (!hiddenByUser.has(node)) hiddenByUser.set(node, node.visible);
         node.visible = false;
-        hiddenByUser.add(node);
-      } else if (hiddenByUser.delete(node)) {
-        node.visible = true;
+      } else if (hiddenByUser.has(node)) {
+        node.visible = hiddenByUser.get(node)!;
+        hiddenByUser.delete(node);
       }
     });
   };

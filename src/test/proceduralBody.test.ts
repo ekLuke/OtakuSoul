@@ -216,6 +216,23 @@ describe('bodyPose', () => {
     expect(resolveSeatPose('floor', 'sideSit', false)).toBe('sideSit');
   });
 
+  it.each(['hugKnees', 'relaxedLegs'] as const)('keeps %s legs facing forwards with flatter ankles', (name) => {
+    for (const legs of [{ thigh: 0.4, shin: 0.38 }, { thigh: 0.30, shin: 0.40 }, { thigh: 0.44, shin: 0.32 }]) {
+      for (const facing of [-1, 1]) {
+        const { pose } = computeSitPose(facing, legs, 0.02, name);
+        for (const side of ['left', 'right'] as const) {
+          const [hip, hipYaw, hipRoll] = pose[`${side}UpperLeg`]!;
+          const [knee, kneeYaw, kneeRoll] = pose[`${side}LowerLeg`]!;
+          const [foot, footYaw, footRoll] = pose[`${side}Foot`]!;
+          expect([hipYaw, hipRoll, kneeYaw, kneeRoll, footYaw, footRoll].every((v) => v === 0)).toBe(true);
+          expect(Math.abs(knee)).toBeLessThan(1.82);
+          expect(hip + knee + foot).toBeCloseTo(0, 5);
+          expect(-legs.thigh * Math.cos(hip) - legs.shin * Math.cos(hip + knee)).toBeCloseTo(-0.02, 5);
+        }
+      }
+    }
+  });
+
   it('keeps knees lower with planted feet in the floor hug pose', () => {
     const legs = { thigh: 0.4, shin: 0.38 };
     const drop = 0.005;

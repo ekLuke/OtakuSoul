@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { finishWalkFrame, PetBehavior, WALK_TURN } from '../components/companion/petBehavior';
 import { GaitMeter } from '../components/avatar/gait';
 import {
   bounds,
@@ -389,5 +390,43 @@ describe('edgeCorner', () => {
     // Snapped to the left side of the screen: only the right end is a corner to sit on.
     expect(edgeCorner(on(-100, { left: 0, right: 900, y: 500 }), size, area, 1)).toEqual({ toward: 1, outward: 1 });
     expect(edgeCorner({ ...on(650), support: null, edge: null }, size, area, 1)).toBeNull();
+  });
+});
+
+describe('the last steps stay animated while the pet window brakes', () => {
+  const standing = () => new PetBehavior(0, () => 0.5).tick(0).frame;
+
+  it.each([-1, 1])('keeps stepping and facing %s until the window stops', (direction) => {
+    const rest = standing();
+    expect(rest).toMatchObject({ mode: 'idle', walk: 0, loop: null });
+    let body = at(600, floor);
+    let gait = direction;
+    let movingFrames = 0;
+    for (let i = 0; i < 12; i++) {
+      gait = rampWalk(gait, 0, 1 / 30);
+      const stepped = stepBody(body, size, area, 1 / 30, gait, 1);
+      const frame = finishWalkFrame(rest, stepped.grounded && !stepped.wall ? gait : 0, 0);
+      if (Math.abs(stepped.body.x - body.x) > 1e-8) {
+        expect(frame).toMatchObject({ mode: 'walking', loop: 'walk', turn: direction * WALK_TURN, walk: 0 });
+        movingFrames++;
+      }
+      body = stepped.body;
+    }
+    expect(movingFrames).toBeGreaterThan(0);
+    expect(finishWalkFrame(rest, gait, 0)).toBe(rest);
+  });
+
+  it('only delays the seat, never a fall, drag, talk loop or new walk', () => {
+    const rest = standing();
+    const seat = { ...rest, mode: 'sitting', seat: 'edge' } as const;
+    expect(finishWalkFrame(seat, -0.5, 1)).toMatchObject({ seat: null, turn: -WALK_TURN });
+    expect(finishWalkFrame(seat, 0, 1)).toMatchObject({ seat: null, turn: 0.45 });
+    expect(finishWalkFrame(seat, 0, 0)).toBe(seat);
+    for (const mode of ['falling', 'dragged', 'talking', 'walking'] as const) {
+      const frame = { ...rest, mode };
+      expect(finishWalkFrame(frame, 0.5, 1)).toBe(frame);
+    }
+    const dance = { ...rest, loop: 'dance' } as const;
+    expect(finishWalkFrame(dance, 0.5, 0)).toBe(dance);
   });
 });

@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.6-beta.5]
+
+- Relax arm and hand poses while walking, and finish braking before settling into idle.
+- Use authored facial emotes without stacking unrelated cheek or mouth morphs.
+- Keep feet flatter and knees less flexed in two floor-sitting poses.
+- Add a mix-and-match wardrobe for parts in a single VRM avatar, including optional local outfit suggestions with a preview before applying. No third-party clothing assets are bundled.
+
 ## [0.8.6-beta.4]
 
 - Reduce the waist grab fold and use a more relaxed landing recovery for 3D desktop companions.
