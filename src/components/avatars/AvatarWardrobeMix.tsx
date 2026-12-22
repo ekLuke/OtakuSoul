@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useAppStore, useStoreFields } from '../../store/useAppStore';
 import { llmTarget } from '../../store/helpers';
 import { petCharacter } from '../companion/pet/petCard';
@@ -7,7 +7,7 @@ import { localWardrobeEndpoint, recommendationSlots, recommendWardrobe } from '.
 import { useTranslation, type TranslationKey } from '../../i18n';
 import {
   activeAvatarMix, addWardrobeGarment, cleanOutfitLabel, GARMENT_SLOTS, readWardrobeGarments, wearAvatarMix,
-  recognizableWardrobeGarments, registerRecognizableWardrobeGarments, type GarmentSlot, type OutfitMix,
+  outfitMixVisibility, recognizableWardrobeGarments, registerRecognizableWardrobeGarments, type GarmentSlot, type OutfitMix, type OutfitVisibility,
 } from '../../services/avatarOutfits';
 import { toast } from '../ui/feedback';
 
@@ -18,7 +18,9 @@ const SLOT_LABELS: Record<GarmentSlot, TranslationKey> = {
   underwearBottom: 'outfit.mix.underwearBottom',
 };
 
-export function AvatarWardrobeMix({ path, meshes }: { path: string; meshes: string[] }) {
+export function AvatarWardrobeMix({ path, meshes, onPreview }: {
+  path: string; meshes: string[]; onPreview: (visibility?: OutfitVisibility) => void;
+}) {
   const { t } = useTranslation();
   const character = useAppStore((state) => state.activeCharacter);
   const modelState = useStoreFields('selectedBackend', 'cloudEndpoint', 'cloudApiKey', 'cloudModel', 'cloudProvider', 'serverConfig');
@@ -27,6 +29,11 @@ export function AvatarWardrobeMix({ path, meshes }: { path: string; meshes: stri
   const [requestPending, setRequestPending] = useState(false);
   const [hasSuggestion, setHasSuggestion] = useState(false);
   const busy = useRef(false);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
   const id = useId();
   const [catalog, setCatalog] = useState(() => readWardrobeGarments(path));
   const [selection, setSelection] = useState<OutfitMix>(() => Object.fromEntries(
@@ -50,7 +57,7 @@ export function AvatarWardrobeMix({ path, meshes }: { path: string; meshes: stri
       const matchesRequest = () => {
         const state = useAppStore.getState();
         const currentTarget = llmTarget(state);
-        return state.activeCharacter?.id === character.id && !state.isGenerating
+        return mounted.current && state.activeCharacter?.id === character.id && !state.isGenerating
           && localWardrobeEndpoint(currentTarget) === endpoint
           && currentTarget.provider === target.provider && currentTarget.model === target.model
           && currentTarget.api_key === target.api_key;
@@ -62,12 +69,13 @@ export function AvatarWardrobeMix({ path, meshes }: { path: string; meshes: stri
       if (!matchesRequest()) return;
       // This only populates the form. Wear still requires a separate click.
       setSelection(recommendation);
+      onPreview(outfitMixVisibility(catalog, recommendation, meshes));
       setHasSuggestion(true);
     } catch {
-      toast.error(t('outfit.mix.suggestFailed'));
+      if (mounted.current) toast.error(t('outfit.mix.suggestFailed'));
     } finally {
       busy.current = false;
-      setRequestPending(false);
+      if (mounted.current) setRequestPending(false);
     }
   };
 
@@ -92,6 +100,7 @@ export function AvatarWardrobeMix({ path, meshes }: { path: string; meshes: stri
                       if (event.target.value) next[category] = event.target.value;
                       else delete next[category];
                       setSelection(next);
+                      onPreview(outfitMixVisibility(catalog, next, meshes));
                       setHasSuggestion(false);
                     }}
                   >
@@ -110,6 +119,7 @@ export function AvatarWardrobeMix({ path, meshes }: { path: string; meshes: stri
               try {
                 if (wearAvatarMix(path, selection, meshes)) {
                   setHasSuggestion(false);
+                  onPreview();
                   return;
                 }
               } catch { /* Report the same failure if local storage is unavailable. */ }

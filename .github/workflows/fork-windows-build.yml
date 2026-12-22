@@ -53,6 +53,8 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.OTAKUSOUL_FORK_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.OTAKUSOUL_FORK_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: npm run tauri build -- --bundles nsis --target x86_64-pc-windows-msvc
+      - name: Verify native motion patch signatures and schema
+        run: cargo test --release --target x86_64-pc-windows-msvc --manifest-path src-tauri/Cargo.toml --lib motion_patches::tests
       - name: Stage installer and checksum
         shell: pwsh
         run: |

@@ -373,6 +373,11 @@ export class AvatarMotionPlayer implements Dancer {
     return this.hasProceduralWalk && this.loopRole === 'walk' && !this.loop;
   }
 
+  /** The active walk clip by name; the view may keep its procedural blend during the fade. */
+  get locomotionClipName(): string | null {
+    return this.loopRole === 'walk' ? this.loop?.getClip().name ?? null : null;
+  }
+
   /** The current walk clip's blend, never a seated/idle pose or a gesture. */
   get locomotionWeight(): number {
     return this.loopRole === 'walk' && !this.gesture && this.loop?.enabled && this.loop.isScheduled()

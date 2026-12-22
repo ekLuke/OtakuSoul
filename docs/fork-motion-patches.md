@@ -1,0 +1,14 @@
+# Fork updates: core and animation data
+
+The Windows installer and signed Tauri application updater remain the only mechanisms for changing executable code. Updates now also checks for an optional, small signed motion snapshot. It uses the **installed** core's channel (beta/stable), not the channel selected for a future core installation. Changing core channel cannot accidentally load the other channel's motion settings.
+
+## Publishing a data-only motion patch
+
+1. Change `presets/patches/motion-v1-beta.json` (or `motion-v1-stable.json`), increasing its integer revision. Each snapshot contains all supported settings, so a client can skip earlier revisions.
+2. Validate it with `node tools/validate_motion_patch.mjs beta` (or `stable`). Run the movement tests when tuning changes. The schema and allowed numeric ranges are also checked in Rust and TypeScript.
+3. Push a versioned tag from the reviewed commit, such as `otaku-motion-v1-beta-r2` (channel and revision must exactly match the snapshot). That triggers **Publish signed motion patch (fork)** independently of the Windows build. The workflow reuses the established fork signing key. It publishes only the small JSON and detached signature under a dedicated release; it does not compile Rust, publish an installer, or change the latest stable application release.
+4. Open **Updates → Animation patches** in a compatible installed build, check and select the new revision. The renderer reloads it before the next walk; no reinstall is needed. A signature, schema, channel, or network error keeps the previous profile. Patches are cached in a dedicated data directory and verified again on every load. Use the “Use bundled settings” button to disable a cached revision and re-enable it without downloading again; this preserves the revision counter. They do not overwrite personal models, outfits, chat, memory, or motion files.
+
+The initial version exposes parameters for built-in `ual_walk.vrma` locomotion: cadence, stride, foot clearance, heel/toe angles, torso and hip roll, arm and elbow swing. Custom motion files and the rest of the animation engine are deliberately untouched. Structural changes, new parameters, and other executable changes require a core release. The existing Hub already handles avatar, clip and accessory downloads separately; UI languages already have their own import and refresh mechanism. This workflow does not claim to distribute new clothes or rewrite interface code.
+
+**Verification pending:** a signed Windows build must be tested end to end with a higher revision, including re-opening the app, changing channel, tampering, network failures, and applying a patch while the desktop avatar is walking. The web tests use mocked IPC; the Rust tests use a throwaway public key and signature (no private key retained).

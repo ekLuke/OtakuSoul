@@ -18,6 +18,7 @@ import {
   Calendar,
 } from 'lucide-react';
 import { ModalOverlay } from '../ui/ModalOverlay';
+import { MotionPatchPanel } from './MotionPatchPanel';
 
 const FORK_RELEASES = 'https://github.com/ekLuke/OtakuSoul/releases';
 const CHANNEL_KEY = 'otakusoul.updateChannel';
@@ -40,6 +41,7 @@ export const UpdaterModal: React.FC = () => {
   const { t, currentLanguage } = useTranslation();
 
   const [isChecking, setIsChecking] = useState(false);
+  const [patchCheckNumber, setPatchCheckNumber] = useState(0);
   const [channel, setChannel] = useState<UpdateChannel>(loadChannel);
   const [result, setResult] = useState<CheckResult | null>(null);
   const checkId = useRef(0);
@@ -52,6 +54,7 @@ export const UpdaterModal: React.FC = () => {
 
   const handleCheck = useCallback(async () => {
     const id = ++checkId.current;
+    setPatchCheckNumber((n) => n + 1);
     setIsChecking(true);
     setResult(null);
     let next: CheckResult;
@@ -140,7 +143,7 @@ export const UpdaterModal: React.FC = () => {
 
   return (
     <ModalOverlay onClose={() => setIsUpdaterOpen(false)} className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
-      <div className="bg-slate-900 border border-slate-700/80 rounded-2xl w-full max-w-lg shadow-2xl overflow-hidden flex flex-col">
+      <div className="bg-slate-900 border border-slate-700/80 rounded-2xl w-full max-w-lg max-h-[92vh] shadow-2xl overflow-hidden flex flex-col">
         {/* Header */}
         <div className="px-6 py-4 border-b border-slate-800 flex items-center justify-between bg-app/70">
           <div className="flex items-center gap-3">
@@ -163,7 +166,7 @@ export const UpdaterModal: React.FC = () => {
         </div>
 
         {/* Content */}
-        <div className="p-6 space-y-5 text-sm">
+        <div className="p-6 space-y-5 text-sm overflow-y-auto">
           <label className="flex items-center justify-between gap-3 text-xs text-slate-300">
             {t('updater.channel')}
             <select
@@ -177,6 +180,7 @@ export const UpdaterModal: React.FC = () => {
             </select>
           </label>
           <p className="text-xs text-slate-400">{t('updater.channelHint')}</p>
+          <h3 className="font-bold text-slate-100">{t('updater.coreTitle')}</h3>
           {/* Status Card */}
           <div
             className={`p-4 rounded-xl border flex items-start gap-3.5 transition ${
@@ -261,6 +265,8 @@ export const UpdaterModal: React.FC = () => {
             </div>
           )}
 
+          <MotionPatchPanel checkNumber={patchCheckNumber} disabled={installing} />
+          <p className="text-xs text-slate-400">{t('updater.contentHint')}</p>
           {checkedRelease?.published_at && (
             <div className="flex items-center gap-1.5 text-xs text-slate-400">
               <Calendar className="w-3.5 h-3.5" />

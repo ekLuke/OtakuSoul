@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "channel": "stable",
+  "revision": 1,
+  "tuning": {
+    "cycleHz": 0.85,
+    "strideFront": 0.095,
+    "clearance": 0.014,
+    "heelPitch": -0.30,
+    "toePitch": 0.45,
+    "hipRoll": 0.044,
+    "torsoRoll": 0.036,
+    "armSwing": 1.2,
+    "elbowSwing": 0.10
+  }
+}

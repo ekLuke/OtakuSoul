@@ -29,6 +29,9 @@ interface Options<Model> {
   /** The dance the user chose for the `dance` loop (desktop pet). */
   dance?: DanceRequest | null;
   /** Which state loops this avatar has motions for (after its motions loaded), and how it dances. */
+  /** A raw clip for the private motion preview, including clips with no assigned role. */
+  previewClip?: { motion: AvatarMotion; id: number } | null;
+  onPreviewResult?: (ok: boolean) => void;
   onLoops?: (available: Record<LoopRole, boolean>, dancer: Dancer) => void;
 }
 
@@ -48,6 +51,8 @@ export function useAvatarMotions<Model>({
   extraClips,
   loop = null,
   dance = null,
+  previewClip,
+  onPreviewResult,
   onLoops,
 }: Options<Model>): number {
   // Clips set for which model: a model without loaded clips (or none at all) counts 0.
@@ -59,10 +64,26 @@ export function useAvatarMotions<Model>({
   // A new array with the same content must not reload the clips.
   const key = used.map((m) => `${m.file}:${m.role}:${m.mood}`).join('|');
   const moodRef = useRef(mood);
+  const previewResult = useRef(onPreviewResult);
+  useEffect(() => { previewResult.current = onPreviewResult; }, [onPreviewResult]);
 
   useEffect(() => {
     if (!model) return;
     let cancelled = false;
+    if (previewClip) {
+      player.current?.setClips(new Map());
+      void load(previewClip.motion, model).then((clip) => {
+        if (cancelled || !player.current) return;
+        player.current.setClips(new Map(), clip ? [clip] : []);
+        const played = clip ? player.current.playClip(clip.name) : false;
+        if (played && clip) onGesture(clip.name);
+        previewResult.current?.(played);
+        setLoaded({ model, count: clip ? 1 : 0 });
+      }).catch(() => {
+        if (!cancelled) previewResult.current?.(false);
+      });
+      return () => { cancelled = true; };
+    }
     void Promise.all(
       used.map((motion) =>
         load(motion, model).catch((e) => {
@@ -88,7 +109,7 @@ export function useAvatarMotions<Model>({
     };
     // `key` stands for `used`; `load` and `player` are stable per viewer.
     // oxlint-disable-next-line react-hooks/exhaustive-deps
-  }, [model, key, ownClips, extraClips]);
+  }, [model, key, ownClips, extraClips, previewClip]);
 
   useEffect(() => {
     moodRef.current = mood;

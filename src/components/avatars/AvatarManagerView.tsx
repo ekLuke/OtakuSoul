@@ -11,8 +11,9 @@ import { radioGroupKeyDown, radioTabIndex } from '../../utils/radioGroup';
 import { AvatarActions } from '../settings/AvatarActions';
 import { toast } from '../ui/feedback';
 import { AvatarPreview } from './AvatarPreview';
+import { AvatarMotionLab } from './AvatarMotionLab';
 import { AvatarOutfitEditor } from './AvatarOutfitEditor';
-import { supportsWardrobe } from '../../services/avatarOutfits';
+import { supportsWardrobe, type OutfitVisibility } from '../../services/avatarOutfits';
 import { PetFramingSettings } from './PetFramingSettings';
 import { importLive2dFromDialog, importVrmFromDialog } from './avatarImport';
 import { isVroidPath, resolveVrmPath, usesLive2d, usesVrm, vroidAllowedFor, vroidId } from './avatarMatch';
@@ -124,6 +125,8 @@ export function AvatarManagerView() {
     'refreshVrmModels', 'refreshLive2dModels', 'availableCharacters', 'assignCharacterAvatar', 'avatarMode', 'setAvatarMode',
   );
   const activeCharacter = useAppStore((state) => state.activeCharacter);
+  const [motionLabPath, setMotionLabPath] = useState<string | null>(null);
+  const [outfitDraft, setOutfitDraft] = useState<{ path: string; characterId: string; visibility: OutfitVisibility } | null>(null);
   const [meshInfo, setMeshInfo] = useState<{ path: string; names: string[] } | null>(null);
   const [filter, setFilter] = useState<Filter>('all');
   const [query, setQuery] = useState('');
@@ -177,6 +180,9 @@ export function AvatarManagerView() {
     ?? shown.find((a) => a.kind === 'vrm' && a.path === currentVrm) ?? shown[0];
   const wardrobeAvailable = !!activeCharacter && selected?.kind === 'vrm'
     && selected.path === currentVrm && supportsWardrobe(selected.path);
+  const outfitPreview = wardrobeAvailable && outfitDraft?.path === selected?.path
+    && outfitDraft?.characterId === activeCharacter?.id ? outfitDraft?.visibility : undefined;
+  useEffect(() => { setOutfitDraft(null); }, [selected?.path, activeCharacter?.id]);
   const defaults: Record<AvatarKind, string | null> = { vrm: activeVrmPath, live2d: activeLive2dPath };
   const setDefault: Record<AvatarKind, (path: string | null) => void> = {
     vrm: setActiveVrmPath, live2d: setActiveLive2dPath,
@@ -395,17 +401,28 @@ export function AvatarManagerView() {
 
           {selected && (
             <aside className="flex min-h-0 flex-col gap-4 rounded-card ui-card p-4 lg:sticky lg:top-0 lg:self-start" data-avatar-detail={selected.kind} aria-label={selected.name}>
-              <div className="h-80 overflow-hidden rounded-lg border border-slate-800 bg-app">
-                <AvatarPreview
-                  key={selected.path}
-                  kind={selected.kind}
-                  path={selected.path}
-                  captureRef={capture}
-                  onMeshNames={wardrobeAvailable ? (names) => setMeshInfo({ path: selected.path, names }) : undefined}
-                  onAutoSnapshot={
-                    selected.previewImage || fresh[selected.path] ? undefined : (picture) => void savePicture(selected, picture, false)
-                  }
-                />
+              <div className={outfitPreview ? 'sticky top-0 z-10 rounded-lg bg-app' : undefined}>
+                <div className="h-80 overflow-hidden rounded-lg border border-slate-800 bg-app">
+                  {motionLabPath !== selected.path && <AvatarPreview
+                    key={selected.path}
+                    kind={selected.kind}
+                    path={selected.path}
+                    captureRef={capture}
+                    outfitPreview={outfitPreview}
+                    onMeshNames={wardrobeAvailable ? (names) => setMeshInfo({ path: selected.path, names }) : undefined}
+                    onAutoSnapshot={
+                      selected.previewImage || fresh[selected.path] ? undefined : (picture) => void savePicture(selected, picture, false)
+                    }
+                  />}
+                </div>
+                {outfitPreview && (
+                  <div className="flex items-center justify-between gap-2 p-2 text-xs">
+                    <span className="text-accent-200">{t('outfit.previewOnly')}</span>
+                    <button type="button" className="text-accent-300 underline" onClick={() => setOutfitDraft(null)}>
+                      {t('outfit.previewClear')}
+                    </button>
+                  </div>
+                )}
               </div>
 
               <div className="space-y-2">
@@ -454,10 +471,21 @@ export function AvatarManagerView() {
 
               {wardrobeAvailable && (
                 <AvatarOutfitEditor
-                  key={`wardrobe:${selected.path}`}
+                  key={`wardrobe:${selected.path}:${activeCharacter?.id}`}
                   path={selected.path}
                   meshes={meshInfo?.path === selected.path ? meshInfo.names : []}
+                  onPreview={(visibility) => setOutfitDraft(
+                    visibility && activeCharacter ? { path: selected.path, characterId: activeCharacter.id, visibility } : null,
+                  )}
                 />
+              )}
+
+              {selected.kind === 'vrm' && (/\.vrm$/i.test(selected.path) || isVroidPath(selected.path)) && (
+                <button type="button" className="w-full rounded border border-slate-700 px-3 py-2 text-left text-sm hover:bg-slate-800"
+                  onClick={() => setMotionLabPath(selected.path)}>{t('motionLab.title')}</button>
+              )}
+              {motionLabPath === selected.path && selected.kind === 'vrm' && (
+                <AvatarMotionLab key={selected.path} path={selected.path} name={selected.name} onClose={() => setMotionLabPath(null)} />
               )}
 
               {selected.kind === 'vrm' && <AccessoryPicker key={selected.path} modelPath={selected.path} />}
@@ -503,6 +531,7 @@ export function AvatarManagerView() {
                   <button
                     type="button"
                     onClick={() => retakePicture(selected)}
+                    disabled={!!outfitPreview}
                     aria-describedby="avatar-retake-hint"
                     className="flex items-center gap-1.5 rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-200 hover:bg-slate-800"
                     data-avatar-retake

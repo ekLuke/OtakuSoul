@@ -94,6 +94,7 @@ pub mod tts_local;
 pub mod ui_locales;
 pub mod updater;
 pub mod updater_channels;
+pub mod motion_patches;
 pub mod voice;
 pub mod vroid_hub;
 pub mod web_server;

@@ -1,7 +1,7 @@
 # AI.md – Wegweiser für KI-Assistenten
 
 OtakuSoul: Desktop-App für KI-Rollenspiel-Charaktere mit Gedächtnis, Geschichten (Stage, optional D&D 5e) und
-Desktop-Pet (Tauri 2, Rust-Backend, React 19/TS/Vite/Tailwind 4/Zustand). Version 0.8.6-beta.5.
+Desktop-Pet (Tauri 2, Rust-Backend, React 19/TS/Vite/Tailwind 4/Zustand). Version 0.8.6-beta.6.
 Port des Python-Projekts *Soul of Waifu* (vollständig eigenständig und entkoppelt); **kein Python in der App**. Repo öffentlich: github.com/SnowwhiteOakheart/OtakuSoul.
 Nutzer mit „Du“ ansprechen. Antworten, Commits und Doku auf Deutsch.
 `CLAUDE.md` (Claude Code) und `AGENTS.md` (Codex, Cursor u. a.) verweisen hierher – verbindliche Kernregeln stehen in dieser Datei, ausführliche Subsystem-Details liegen modular in [`docs/ai/`](docs/ai/), damit Agenten nur das jeweils relevante Thema laden. Eine kompakte Schnellreferenz bietet [`ARCHITECTURE_INDEX.md`](ARCHITECTURE_INDEX.md).
@@ -70,7 +70,7 @@ Backend `src-tauri/src/`: `lib.rs` (Plugins, Command-Registrierung), `state.rs` 
 | Avatare | `avatar_library.rs`, `avatar_models.rs`, `avatar_motions.rs`, `motion_packs.rs`, `avatar_hub.rs`, `vroid_hub.rs` (OAuth/PKCE, verschlüsselte Modelle), `live2d.rs`, `emotions.rs` |
 | Stimme, Musik, Bild | `voice/` (Edge-TTS, TTS/STT, Filter), `kokoro.rs`, `vad.rs` (Silero), `music_gen.rs`/`songs.rs` (ACE-Step), `image_studio.rs`, `studio_files.rs`, `image_generator.rs` |
 | Begleiter & Desktop | `companion.rs` (Hormone treiben das Pet), `companion_tools.rs` + `mcp_client.rs` (Websuche, MCP; kein Code-Ausführen), `desktop_windows.rs` (Fenster-Scan, Vollbild/Sperre), `kwin_bridge.rs` (KDE Wayland), `desktop_audio.rs`, `pet_remark.rs`, `pet_weather.rs` |
-| Hub & Verbindungen | `hub/` (Registries, Chub, Pins), `hub_installed.rs`, `models_hub.rs`, `model_catalog.rs`, `contribution.rs` (Beitrag per Issue), `nsfw.rs`, `ui_locales.rs`, `content_lang.rs`, `updater.rs`, `web_server.rs` + `mobile.rs` (Handy-Web-Client) + `overlay.rs` (OBS), `logger.rs` |
+| Hub & Verbindungen | `hub/` (Registries, Chub, Pins), `hub_installed.rs`, `models_hub.rs`, `model_catalog.rs`, `contribution.rs` (Beitrag per Issue), `nsfw.rs`, `ui_locales.rs`, `content_lang.rs`, `updater.rs`, `motion_patches.rs` (fork, signed data-only gait snapshots), `web_server.rs` + `mobile.rs` (Handy-Web-Client) + `overlay.rs` (OBS), `logger.rs` |
 
 Frontend `src/`: `services/api.ts` (Barrel über Domänenmodule `services/api/*.ts`, ein Wrapper je Command), `store/slices/*.ts` (Zustand, Zugriff per
 `useStoreFields('a','b')`; `chatSlice.ts` komponiert `store/slices/chat/*.ts`), `store/helpers.ts` (`resolvePromptWithLore`, `llmTarget`), `components/<bereich>/`,
@@ -120,7 +120,7 @@ Lies bei Aufgaben in einem Subsystem **nur** die zugehörige Moduldatei (siehe a
 
 ## Stand
 
-Stand 21.12.2026, Version 0.8.6-beta.5. Erledigtes steht in `roadmap_abgeschlossen.md` (nur lokal, nicht im Repository), alles
+Stand 21.12.2026, Version 0.8.6-beta.6. Erledigtes steht in `roadmap_abgeschlossen.md` (nur lokal, nicht im Repository), alles
 Offene in `roadmap.md` (einzige Liste; die frühere `Roadmap_DesktopPet.md` ist dort unter C8 aufgegangen).
 **Aktueller Schwerpunkt:** 0.8 mit Schwerpunkt Desktop-Pet ist fertig vorbereitet; nach dem Release folgen die
 Meldung bei pixiv (VRoid Hub) und die Nutzertests (T1), daneben Feinschliff am Desktop-Pet (C8).

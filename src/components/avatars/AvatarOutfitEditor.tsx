@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation, type TranslationKey } from '../../i18n';
 import {
   activeAvatarMix, activeAvatarOutfit, cleanOutfitLabel, OUTFIT_COVERAGE, readAvatarOutfits, saveAvatarOutfit, wearAvatarOutfit,
-  type AvatarOutfit, type OutfitCoverage,
+  type AvatarOutfit, type OutfitCoverage, type OutfitVisibility,
 } from '../../services/avatarOutfits';
 import { loadHiddenParts, onHiddenPartsChange } from '../../services/desktopPet';
 import { toast } from '../ui/feedback';
@@ -15,7 +15,9 @@ const coverageLabel: Record<OutfitCoverage, TranslationKey> = {
   undressed: 'outfit.undressed',
 };
 
-export function AvatarOutfitEditor({ path, meshes }: { path: string; meshes: string[] }) {
+export function AvatarOutfitEditor({ path, meshes, onPreview }: {
+  path: string; meshes: string[]; onPreview: (visibility?: OutfitVisibility) => void;
+}) {
   const { t } = useTranslation();
   const id = useId();
   const editor = useRef<HTMLDetailsElement>(null);
@@ -49,6 +51,11 @@ export function AvatarOutfitEditor({ path, meshes }: { path: string; meshes: str
               }}>
                 {t('outfit.edit')}
               </button>
+              <button type="button" className="text-xs text-accent-300 underline"
+                disabled={!outfit.garments.every(({ mesh }) => meshes.includes(mesh))}
+                onClick={() => onPreview(outfit.garments)}>
+                {t('outfit.preview')}
+              </button>
               <button
                 type="button"
                 aria-pressed={active === outfit.label}
@@ -58,6 +65,7 @@ export function AvatarOutfitEditor({ path, meshes }: { path: string; meshes: str
                   try {
                     if (wearAvatarOutfit(path, outfit.label, meshes)) {
                       setActive(outfit.label);
+                      onPreview();
                       return;
                     }
                   } catch { /* the generic error is also shown when storage is not available */ }
@@ -143,7 +151,7 @@ export function AvatarOutfitEditor({ path, meshes }: { path: string; meshes: str
           </button>
         </form>
       </details>
-      <AvatarWardrobeMix path={path} meshes={meshes} />
+      <AvatarWardrobeMix path={path} meshes={meshes} onPreview={onPreview} />
       {!active && !mixActive && loadHiddenParts(path).length > 0 && <p className="text-xs text-slate-400">{t('outfit.noPreset')}</p>}
     </section>
   );

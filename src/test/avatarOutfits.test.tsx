@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import itLocale from '../../presets/locales/ui/it.json';
 
@@ -10,11 +10,14 @@ vi.mock('@tauri-apps/api/core', async (load) => ({
   invoke: vi.fn(),
 }));
 vi.mock('../services/soundFx', () => ({ soundFx: new Proxy({}, { get: () => vi.fn() }) }));
-vi.mock('../components/avatars/AvatarPreview', async () => {
+vi.mock('../components/avatar/VrmViewer', async () => {
   const { useEffect } = await import('react');
-  return { AvatarPreview: ({ onMeshNames }: { onMeshNames?: (names: string[]) => void }) => {
+  const { applyOutfitOverlay } = await import('../services/avatarOutfits');
+  const { loadHiddenParts } = await import('../services/desktopPet');
+  return { VrmViewer: ({ modelPath, onMeshNames, outfitPreview }: import('../components/avatar/VrmViewer').AvatarViewerProps) => {
     useEffect(() => onMeshNames?.(['Jacket', 'Sweater', 'Pants', 'Skirt', 'InnerA', 'InnerB']), []);
-    return null;
+    const hidden = applyOutfitOverlay(loadHiddenParts(modelPath), outfitPreview ?? []);
+    return <div data-testid="outfit-model" data-model={modelPath} data-hidden={JSON.stringify(hidden)} data-draft={!!outfitPreview} />;
   } };
 });
 vi.mock('../components/avatars/AccessoryPicker', () => ({ AccessoryPicker: () => null }));
@@ -106,6 +109,63 @@ describe('local avatar outfits', () => {
     expect(useAppStore.getState()).toMatchObject({ activeCharacter: char, activeChatId: 'c1' });
     expect(api.saveCharacterCard).not.toHaveBeenCalled();
     stop();
+  });
+
+  it('shows draft clothes only on the preview and discards without changing the saved outfit', async () => {
+    const meshes = ['Pants', 'Skirt'];
+    const [pants] = addWardrobeGarment(alpha, { label: 'Pantaloni', slot: 'bottom', meshes: ['Pants'] }, meshes);
+    addWardrobeGarment(alpha, { label: 'Gonna', slot: 'bottom', meshes: ['Skirt'] }, meshes);
+    saveHiddenParts(alpha, ['Tail']);
+    expect(wearAvatarMix(alpha, { bottom: pants?.id }, meshes)).toBe(true);
+    const changed = vi.fn();
+    const stop = onHiddenPartsChange(changed);
+    render(<AvatarManagerView />);
+    const user = userEvent.setup();
+    const model = screen.getByTestId('outfit-model');
+    await user.selectOptions(screen.getByLabelText('Sotto: pantaloni o gonna'), screen.getByRole('option', { name: 'Gonna' }));
+    expect(model).toHaveAttribute('data-model', alpha);
+    expect(model).toHaveAttribute('data-hidden', '["Tail","Pants"]');
+    expect(loadHiddenParts(alpha)).toEqual(['Tail', 'Skirt']);
+    expect(changed).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: 'Torna all’abito indossato' }));
+    expect(model).toHaveAttribute('data-draft', 'false');
+    expect(model).toHaveAttribute('data-hidden', '["Tail","Skirt"]');
+    expect(changed).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: 'Indossa la combinazione' }));
+    expect(loadHiddenParts(alpha)).toEqual(['Tail', 'Pants']);
+    expect(changed).toHaveBeenCalledExactlyOnceWith(alpha);
+    stop();
+  });
+
+  it('previews a named outfit without applying it or carrying the draft to another model', async () => {
+    saveAvatarOutfit(alpha, outfit, parts);
+    render(<AvatarManagerView />);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Anteprima' }));
+    expect(screen.getByTestId('outfit-model')).toHaveAttribute('data-hidden', '["Jacket"]');
+    expect(loadHiddenParts(alpha)).toEqual([]);
+    await user.click(screen.getByRole('button', { name: /Avatar 2/ }));
+    expect(screen.getByTestId('outfit-model')).toHaveAttribute('data-model', beta);
+    expect(screen.getByTestId('outfit-model')).toHaveAttribute('data-draft', 'false');
+  });
+
+  it('discards a pending suggestion when another character owns the same avatar', async () => {
+    const paths = ['Pants', 'Skirt'];
+    const [pants] = addWardrobeGarment(alpha, { label: 'Pantaloni', slot: 'bottom', meshes: ['Pants'] }, paths);
+    const [, skirt] = addWardrobeGarment(alpha, { label: 'Gonna', slot: 'bottom', meshes: ['Skirt'] }, paths);
+    expect(wearAvatarMix(alpha, { bottom: pants?.id }, paths)).toBe(true);
+    let resolve: ((response: unknown) => void) | undefined;
+    vi.mocked(invoke).mockImplementationOnce(() => new Promise((done) => { resolve = done; }));
+    render(<AvatarManagerView />);
+    await userEvent.click(screen.getByRole('button', { name: 'Fai scegliere a Mika' }));
+    await waitFor(() => expect(resolve).toBeDefined());
+    await act(async () => {
+      useAppStore.setState({ activeCharacter: { ...char, id: 'mika-new' } });
+    });
+    await act(async () => { resolve?.({ bottom: skirt?.id }); });
+    expect(screen.getByTestId('outfit-model')).toHaveAttribute('data-model', alpha);
+    expect(screen.getByTestId('outfit-model')).toHaveAttribute('data-draft', 'false');
+    expect(loadHiddenParts(alpha)).toEqual(['Skirt']);
   });
 
   it('sets one bottom and independently selects underwear through the real wardrobe controls', async () => {
@@ -202,7 +262,9 @@ describe('local avatar outfits', () => {
     vi.mocked(invoke).mockResolvedValue({ bottom: skirt?.id });
     render(<AvatarManagerView />);
     await userEvent.click(screen.getByRole('button', { name: 'Fai scegliere a Mika' }));
-    expect(await screen.findByRole('status')).toHaveTextContent('Suggerimento pronto');
+    expect(await screen.findByText(/Suggerimento pronto/)).toBeInTheDocument();
+    expect(screen.getByTestId('outfit-model')).toHaveAttribute('data-hidden', '["Pants"]');
+    expect(screen.getByTestId('outfit-model')).toHaveAttribute('data-draft', 'true');
     expect(loadHiddenParts(alpha)).toEqual(['Skirt']);
     expect(activeAvatarMix(alpha)?.bottom?.label).toBe('Pantaloni');
     expect(vi.mocked(invoke)).toHaveBeenCalledExactlyOnceWith('recommend_wardrobe', {

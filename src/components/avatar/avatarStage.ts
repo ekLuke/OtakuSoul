@@ -37,6 +37,8 @@ export interface AvatarStage {
   /** Frames the loaded model (head height and top in world units) unless the user moved the camera. */
   frameModel: (headY: number, topY: number) => void;
   resetView: () => void;
+  /** Full-body framing for an outfit draft; never save preview camera changes. */
+  setOutfitPreview: (on: boolean) => void;
   /**
    * Soft studio reflections for PBR materials (plain glTF): without an environment, metallic
    * parts such as eyes render almost black. VRM (MToon) and MMD (toon) do not need it.
@@ -278,14 +280,16 @@ export function createAvatarStage(container: HTMLElement, modelPath: string, opt
   controls.update();
 
   let saveTimer: number | null = null;
+  let beforeOutfitPreview: VrmViewState | null = null;
+  const currentView = (): VrmViewState => ({
+    camera: [camera.position.x, camera.position.y, camera.position.z],
+    target: [controls.target.x, controls.target.y, controls.target.z],
+  });
   // Only a camera the user moved is remembered; otherwise the model framing applies.
   let userMoved = !!savedView;
   const saveViewState = () => {
-    if (!userMoved || pet) return;
-    saveVrmViewState(modelPath, {
-      camera: [camera.position.x, camera.position.y, camera.position.z],
-      target: [controls.target.x, controls.target.y, controls.target.z],
-    });
+    if (!userMoved || pet || beforeOutfitPreview) return;
+    saveVrmViewState(modelPath, currentView());
   };
   const scheduleViewSave = () => {
     if (saveTimer !== null) window.clearTimeout(saveTimer);
@@ -299,7 +303,7 @@ export function createAvatarStage(container: HTMLElement, modelPath: string, opt
     lastActiveTime = performance.now();
   };
   const markMoved = () => {
-    userMoved = true;
+    if (!beforeOutfitPreview) userMoved = true;
     markActive();
   };
   const markChanged = () => {
@@ -514,7 +518,7 @@ export function createAvatarStage(container: HTMLElement, modelPath: string, opt
       // Chat and preview: a halo or hat stays in the picture, unless the user framed it themselves.
       if (modelHead === null) return;
       defaultView = frameUpperBody(modelHead, modelTop + accessories.headroom(), camera.fov, camera.aspect);
-      if (!userMoved) applyView(defaultView);
+      if (!userMoved && !beforeOutfitPreview) applyView(defaultView);
       return;
     }
     const keptTurn = turn;
@@ -534,6 +538,10 @@ export function createAvatarStage(container: HTMLElement, modelPath: string, opt
   });
   let stopWearing: (() => void) | null = null;
 
+  const frameOutfit = () => {
+    if (modelTop !== null) applyView(frameFullBody(modelTop + accessories.headroom(), camera.fov, camera.aspect));
+  };
+
   const stage: AvatarStage = {
     scene,
     camera,
@@ -546,7 +554,8 @@ export function createAvatarStage(container: HTMLElement, modelPath: string, opt
       defaultView = pet
         ? frameFullBody(topY + accessories.headroom(), camera.fov, camera.aspect, petFraming)
         : frameUpperBody(headY, topY + accessories.headroom(), camera.fov, camera.aspect);
-      if (!savedView) applyView(defaultView);
+      if (beforeOutfitPreview) frameOutfit();
+      else if (!savedView) applyView(defaultView);
     },
     setHands: (nodes) => {
       hands = nodes;
@@ -599,7 +608,26 @@ export function createAvatarStage(container: HTMLElement, modelPath: string, opt
       petFraming = framing;
       reframePet();
     },
+    setOutfitPreview: (on) => {
+      if (pet || on === !!beforeOutfitPreview) return;
+      if (on) {
+        saveViewState();
+        beforeOutfitPreview = currentView();
+        controls.maxDistance = Infinity;
+        frameOutfit();
+      } else {
+        const previous = beforeOutfitPreview;
+        beforeOutfitPreview = null;
+        controls.maxDistance = 2.5;
+        applyView(previous ?? defaultView);
+      }
+      markActive();
+    },
     resetView: () => {
+      if (beforeOutfitPreview) {
+        frameOutfit();
+        return;
+      }
       if (saveTimer !== null) window.clearTimeout(saveTimer);
       userMoved = false;
       clearVrmViewState(modelPath);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { bodyPose, walkArmDrop, walkBob, walkRelaxationShare } from '../components/avatar/proceduralBody';
+import { bodyPose, groundWalkLegShare, stockWalkTorsoShare, walkArmDrop, walkBob, walkRelaxationShare } from '../components/avatar/proceduralBody';
 import { WalkPoseBlend } from '../components/avatar/gait';
 import { AvatarMotionPlayer } from '../components/avatar/vrmMotions';
 import type { MotionRole } from '../utils/avatarGestures';
@@ -17,6 +17,15 @@ function makePlayer(roles: MotionRole[], vrm = true) {
 }
 
 describe('VRM walk relaxation', () => {
+  it('lets the starter walk use a coordinated torso without remapping a custom clip', () => {
+    for (const bone of ['spine', 'chest', 'upperChest']) {
+      expect(stockWalkTorsoShare(bone, 'ual_walk.vrma', 0.75)).toBe(0.75);
+      expect(stockWalkTorsoShare(bone, 'custom.vrma', 0.75)).toBe(0);
+    }
+    expect(stockWalkTorsoShare('neck', 'ual_walk.vrma', 0.75)).toBe(0);
+    expect(stockWalkTorsoShare('chest', 'ual_walk.vrma', 0)).toBe(0);
+  });
+
   it('only mixes relaxed limbs as the actual walk clip comes in, not for standing or sitting', () => {
     const player = makePlayer(['idle', 'walk', 'sit']);
     expect(player.locomotionWeight).toBe(0);
@@ -113,6 +122,18 @@ describe('VRM walk relaxation', () => {
     const second = at(0.65 + Math.PI * 1.5);
     expect(first.leftIndexProximal![2]).toBeLessThan(second.leftIndexProximal![2]);
     expect(first.rightIndexProximal![2]).toBeLessThan(second.rightIndexProximal![2]);
+  });
+});
+
+describe('starter walk contact pose', () => {
+  it('replaces only the starter clip legs and pelvis, in proportion to its blend', () => {
+    for (const bone of ['hips', 'leftUpperLeg', 'leftLowerLeg', 'rightFoot', 'rightToes']) {
+      expect(groundWalkLegShare(bone, 'ual_walk.vrma', 0.6)).toBe(0.6);
+      expect(groundWalkLegShare(bone, 'my_animation.vrma', 0.6)).toBe(0);
+      expect(groundWalkLegShare(bone, null, 0)).toBe(0);
+    }
+    expect(groundWalkLegShare('spine', 'ual_walk.vrma', 1)).toBe(0);
+    expect(groundWalkLegShare('leftHand', 'ual_walk.vrma', 1)).toBe(0);
   });
 });
 

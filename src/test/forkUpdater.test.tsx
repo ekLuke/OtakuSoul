@@ -9,12 +9,16 @@ const mocks = vi.hoisted(() => ({
   openUrl: vi.fn(),
   betaCheck: vi.fn(),
   close: vi.fn(),
+  patchCheck: vi.fn(),
+  patchInstall: vi.fn(),
+  patchToggle: vi.fn(),
 }));
 vi.mock('../store/useAppStore', () => ({
   useStoreFields: () => ({ isUpdaterOpen: true, updateInfo: null, checkForUpdates: mocks.releaseCheck }),
 }));
 vi.mock('../i18n', () => ({ useTranslation: () => ({ t: (key: string) => key, currentLanguage: 'en' }) }));
 vi.mock('../services/api', () => ({ api: {} }));
+vi.mock('../services/motionPatches', () => ({ checkMotionPatch: mocks.patchCheck, installMotionPatch: mocks.patchInstall, setMotionPatchEnabled: mocks.patchToggle }));
 vi.mock('../utils/errors', () => ({ errorMessage: String }));
 vi.mock('@tauri-apps/plugin-opener', () => ({ openUrl: mocks.openUrl }));
 vi.mock('@tauri-apps/api/core', () => ({ invoke: mocks.betaCheck }));
@@ -38,6 +42,32 @@ describe('fork updater dialog', () => {
     vi.resetAllMocks();
     mocks.nativeCheck.mockRejectedValue(new Error('No signed endpoint'));
     mocks.close.mockResolvedValue(undefined);
+    mocks.patchCheck.mockResolvedValue({ channel: 'beta', current: 0, available: null, bytes: null, enabled: false, check_failed: false });
+  });
+
+  it('applies a data-only patch even when no core update exists', async () => {
+    mocks.releaseCheck.mockResolvedValue({ latest_version: '0.8.5', current_version: '0.8.5', has_update: false });
+    mocks.patchCheck.mockResolvedValue({ channel: 'beta', current: 1, available: 2, bytes: 530, enabled: true, check_failed: false });
+    mocks.patchInstall.mockResolvedValue({ channel: 'beta', revision: 2, enabled: true });
+    render(<UpdaterModal />);
+    fireEvent.click(await screen.findByText('updater.motionInstall'));
+    expect(await screen.findByText('updater.motionApplied')).toBeInTheDocument();
+    expect(mocks.patchInstall).toHaveBeenCalledWith(2);
+    mocks.patchToggle.mockResolvedValue({ channel: 'beta', revision: 2, enabled: false });
+    fireEvent.click(screen.getByText('updater.motionDisable'));
+    expect(await screen.findByText('updater.motionEnable')).toBeInTheDocument();
+    expect(mocks.patchToggle).toHaveBeenCalledWith(false);
+    expect(screen.queryByText('updater.installNow')).not.toBeInTheDocument();
+  });
+
+  it('allows disabling the last verified patch when the network check fails', async () => {
+    mocks.releaseCheck.mockResolvedValue(null);
+    mocks.patchCheck.mockResolvedValue({ channel: 'beta', current: 2, available: null, bytes: null, enabled: true, check_failed: true });
+    mocks.patchToggle.mockResolvedValue({ channel: 'beta', revision: 2, enabled: false });
+    render(<UpdaterModal />);
+    expect(await screen.findByText('updater.motionError')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('updater.motionDisable'));
+    expect(await screen.findByText('updater.motionEnable')).toBeInTheDocument();
   });
 
   it('states that there is no published fork release, without offering an install', async () => {

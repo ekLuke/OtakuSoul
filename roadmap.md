@@ -396,3 +396,5 @@ Modelle die API liefert. Für die App gilt dauerhaft: **VRoid-Modelle nie in sex
 - Nichts bauen, was VRoid Hub nachbildet (Art. 6 Nr. 2): VRoid-Modelle nicht in den eigenen Hub oder die
   Avatar-Registry aufnehmen (betrifft auch B4).
 - Fertige App bei pixiv melden (Art. 7, siehe A1); immer die aktuelle API-Version nutzen (Art. 9).
+
+- [ ] Fork: validate signed motion patch publishing and application on Windows with a second revision and live desktop VRM. Data-only implementation and web tests are ready; native end-to-end verification is still pending. See [fork motion patches](docs/fork-motion-patches.md).

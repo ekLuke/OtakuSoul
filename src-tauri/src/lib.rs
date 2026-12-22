@@ -779,6 +779,10 @@ pub fn run() {
             commands::app::export_app_logs,
             commands::app::check_for_updates,
             commands::app::check_fork_beta_updates,
+            modules::motion_patches::check_motion_patch,
+            modules::motion_patches::install_motion_patch,
+            modules::motion_patches::load_motion_tuning,
+            modules::motion_patches::set_motion_patch_enabled,
         ])
         .build(tauri::generate_context!())
         .expect("error while building OtakuSoul application")

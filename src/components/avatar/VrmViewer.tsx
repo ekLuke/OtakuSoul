@@ -1,6 +1,9 @@
+import { isWalkTail, tailSkinBones, walkTailSpring } from './walkTailSpring';
 import { leaseAvatar, releaseAvatar, takeAvatar } from './avatarCache';
 import { avatarTimer } from './avatarTiming';
 import { useEffect, useRef, useState } from 'react';
+import { watchMotionTuning } from '../../services/motionPatches';
+import { DEFAULT_MOTION_TUNING, type MotionTuning } from './motionTuning';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { VRM, VRMLoaderPlugin, VRMUtils } from '@pixiv/three-vrm';
@@ -16,9 +19,9 @@ import { loadMotionClip, AvatarMotionPlayer } from './vrmMotions';
 import type { FigureTouch } from './avatarTouch';
 import { createAvatarStage, createBlinker, meshNames, neverCull, type AvatarStage } from './avatarStage';
 import { loadHiddenParts, onHiddenPartsChange } from '../../services/desktopPet';
-import { supportsWardrobe } from '../../services/avatarOutfits';
+import { applyOutfitOverlay, supportsWardrobe, type OutfitVisibility } from '../../services/avatarOutfits';
 import { AvatarViewerChrome } from './AvatarViewerChrome';
-import { bodyPose, Breathing, BodySway, computeSitPose, resolveSeatPose, squatLegs, walkArmDrop, walkBob, walkRelaxationShare, WALK_CYCLE_HZ, type BodyBone, type LegLengths, type SeatPose } from './proceduralBody';
+import { bodyPose, Breathing, BodySway, computeSitPose, groundWalkLegShare, resolveSeatPose, squatLegs, stockWalkGround, stockWalkSupport, stockWalkTorsoShare, walkArmDrop, walkBob, walkRelaxationShare, WALK_CYCLE_HZ, type BodyBone, type LegLengths, type SeatPose } from './proceduralBody';
 import { FACE_ALIASES, findFaceFallbacks, type FaceMorphBind } from './vrmFaceFallback';
 import { measureWalkFingers } from './walkFingers';
 import { PET_EDGE_SEAT, petLedgeHeight } from '../../services/avatarViewState';
@@ -66,6 +69,8 @@ export interface AvatarViewerProps {
   modelPath: string;
   /** Wardrobe editor: names of the meshes in the loaded VRM (not a filename guess). */
   onMeshNames?: (names: string[]) => void;
+  /** Local to the outfit viewer. Never written to the active model or saved clothing. */
+  outfitPreview?: OutfitVisibility;
   /** VRM expression of the current emotion (neutral, happy, angry, sad, surprised, relaxed). */
   emotion?: string;
   isSpeaking?: boolean;
@@ -73,6 +78,12 @@ export interface AvatarViewerProps {
   motions?: AvatarMotion[];
   /** Gesture to play; a new `id` starts it again. */
   gesture?: GestureRequest | null;
+  /** A private motion test; it never updates the global gesture or animation assignments. */
+  motionTest?: {
+    clip: { motion: AvatarMotion; id: number } | null;
+    onResult: (ok: boolean) => void;
+    onEnd: () => void;
+  };
   /** A quick emotion button was pressed (GoEmotions name). */
   onPickEmotion?: (emotion: string) => void;
   /** The figure was tapped (not dragged): a pat on the head or a poke, with its place in the viewer. */
@@ -180,9 +191,11 @@ export const VrmViewer = ({
   isSpeaking = false,
   motions = [],
   gesture = null,
+  motionTest,
   onPickEmotion = () => {},
   onTouch,
   onMeshNames,
+  outfitPreview,
   pet,
   loop = null,
   dance = null,
@@ -195,8 +208,16 @@ export const VrmViewer = ({
 }: AvatarViewerProps) => {
   const { t } = useTranslation();
   const containerRef = useRef<HTMLDivElement>(null);
+  const motionTuningRef = useRef<MotionTuning>(DEFAULT_MOTION_TUNING);
+  useEffect(() => watchMotionTuning((tuning) => { motionTuningRef.current = tuning; }), []);
   const onTouchRef = useRef(onTouch);
   const onMeshNamesRef = useRef(onMeshNames);
+  const outfitPreviewRef = useRef(outfitPreview);
+  const syncOutfit = useRef<(() => void) | null>(null);
+  useEffect(() => {
+    outfitPreviewRef.current = outfitPreview;
+    syncOutfit.current?.();
+  }, [outfitPreview]);
   useEffect(() => {
     onMeshNamesRef.current = onMeshNames;
   }, [onMeshNames]);
@@ -211,6 +232,8 @@ export const VrmViewer = ({
   const [loadedVrm, setLoadedVrm] = useState<VRM | null>(null);
   const motionPlayerRef = useRef<AvatarMotionPlayer | null>(null);
   const [playingGesture, setPlayingGesture] = useState('');
+  const motionTestRef = useRef(motionTest);
+  useEffect(() => { motionTestRef.current = motionTest; }, [motionTest]);
   const petRef = useRef(pet);
   useEffect(() => {
     petRef.current = pet;
@@ -267,6 +290,8 @@ export const VrmViewer = ({
     let leftArmDirection = 1;
     let rightArmDirection = -1;
     let vrm: VRM | null = null;
+    let toesFromAnkle: number | undefined;
+    let tailBones = new Set<THREE.Object3D>();
     /** Hanging and getting up (desktop pet only), made once the model is loaded. */
     let hangRig: HangRig | null = null;
     let morphBinds: FaceMorphBind[] = [];
@@ -277,7 +302,13 @@ export const VrmViewer = ({
     stage.setTapHandler((touch) => onTouchRef.current?.(touch));
     resetViewRef.current = stage.resetView;
     petRef.current?.onStage(stage);
-    const syncParts = () => stage.setHiddenParts(loadHiddenParts(modelPath));
+    const syncParts = () => {
+      const hidden = loadHiddenParts(modelPath);
+      const draft = !petRef.current ? outfitPreviewRef.current : undefined;
+      stage.setHiddenParts(draft ? applyOutfitOverlay(hidden, draft) : hidden);
+      stage.setOutfitPreview(!!draft);
+    };
+    syncOutfit.current = supportsWardrobe(modelPath) ? syncParts : null;
     const stopParts = supportsWardrobe(modelPath)
       ? onHiddenPartsChange((changed) => { if (!changed || changed === modelPath) syncParts(); })
       : undefined;
@@ -337,12 +368,16 @@ export const VrmViewer = ({
         };
         walkFingerHinges = measureWalkFingers(loaded.humanoid);
         vrm = loaded;
+        if (petRef.current) tailBones = tailSkinBones(loaded.scene);
         morphBinds = findFaceFallbacks(loaded.scene, loaded.expressionManager);
         neverCull(loaded.scene);
         stage.scene.add(loaded.scene);
         onMeshNamesRef.current?.(meshNames(loaded.scene, true));
         if (stopParts) syncParts(); // Hide inactive garments before the first rendered frame.
-        motionPlayerRef.current = new AvatarMotionPlayer(loaded.scene, () => setPlayingGesture(''), true);
+        motionPlayerRef.current = new AvatarMotionPlayer(loaded.scene, () => {
+          setPlayingGesture('');
+          motionTestRef.current?.onEnd();
+        }, true);
         setLoadedVrm(loaded);
 
         loaded.scene.updateMatrixWorld(true);
@@ -356,6 +391,8 @@ export const VrmViewer = ({
         const at = (bone: 'leftUpperLeg' | 'leftLowerLeg' | 'leftFoot') =>
           loaded.humanoid.getRawBoneNode(bone)?.getWorldPosition(new THREE.Vector3());
         const [hipJoint, kneeJoint, ankle] = [at('leftUpperLeg'), at('leftLowerLeg'), at('leftFoot')];
+        const toes = loaded.humanoid.getRawBoneNode('leftToes')?.getWorldPosition(new THREE.Vector3());
+        if (toes && ankle) toesFromAnkle = Math.hypot(toes.x - ankle.x, toes.z - ankle.z);
         legs =
           hipJoint && kneeJoint && ankle
             ? { thigh: hipJoint.distanceTo(kneeJoint), shin: kneeJoint.distanceTo(ankle), hipY: hipJoint.y, ankleY: ankle.y }
@@ -390,9 +427,11 @@ export const VrmViewer = ({
     const sway = new BodySway();
     const breathing = new Breathing();
     let walkPhase = 0;
+    let activeMotionTuning: MotionTuning = motionTuningRef.current;
     const gaitMeter = new GaitMeter();
     const walkPoseBlend = new WalkPoseBlend();
     let lastWalkClipWeight = 0;
+    let lastWalkClipName: string | null = null;
     const fingerQuaternion = new THREE.Quaternion();
     /** Model height (top of its bounds) and the hips' rest height, for the dip while walking. */
     let modelHeight = 0;
@@ -468,7 +507,7 @@ export const VrmViewer = ({
     const sitBoneQuats = new Map<string, THREE.Quaternion>();
     const sitHandSmooth = { left: new THREE.Vector3(), right: new THREE.Vector3(), ready: false };
     /** Spring settings of hair and cloth as loaded, to add the window's wind to (and restore). */
-    const springRest = new Map<object, { dir: THREE.Vector3; power: number }>();
+    const springRest = new Map<object, { dir: THREE.Vector3; power: number; drag: number; tail: boolean }>();
     const wind = new THREE.Vector3();
     const skirtFall = new THREE.Vector3();
     let neckX = 0;
@@ -520,12 +559,17 @@ export const VrmViewer = ({
       const freePose = !motionPlayer?.isPlayingGesture && !handsRef.current && !hangRef.current
         && !seatRef.current && !recoverRef.current;
       const walkShare = walkPoseBlend.update(walking && freePose, !loopRef.current && freePose, delta);
-      if (walking) lastWalkClipWeight = motionPlayer?.locomotionWeight ?? 0;
+      if (walking) {
+        lastWalkClipWeight = motionPlayer?.locomotionWeight ?? 0;
+        lastWalkClipName = motionPlayer?.locomotionClipName ?? null;
+      }
       const locomotion = freePose ? lastWalkClipWeight * (walking ? 1 : walkShare) : 0;
       const pose = (name: Parameters<typeof model.humanoid.getNormalizedBoneNode>[0], x: number, y: number, z: number) => {
         const bone = model.humanoid.getNormalizedBoneNode(name);
         // The procedural share of this bone: what no motion drives, plus the calm legs of standing loops.
-        const share = Math.min(1, 1 - animated + (CALM_BONES.has(name) ? calm : walkRelaxationShare(name, locomotion)));
+        const share = Math.min(1, 1 - animated + (CALM_BONES.has(name)
+          ? calm + groundWalkLegShare(name, lastWalkClipName, locomotion)
+          : walkRelaxationShare(name, locomotion) + stockWalkTorsoShare(name, lastWalkClipName, locomotion)));
         if (!bone || share <= 0.001) return;
         poseQuaternion.setFromEuler(poseEuler.set(x, y, z));
         const hinge = walkShare > 0 ? walkFingerHinges?.get(name) : undefined;
@@ -551,9 +595,15 @@ export const VrmViewer = ({
       // The steps keep time with how fast the window really goes (getting going, stopping, at a
       // wall), so the feet never slide; the window moves in ~33 ms steps, hence the smoothing.
       const gait = gaitMeter.update(moved.dx, delta);
-      if (walking) walkPhase += delta * WALK_CYCLE_HZ * Math.PI * 2 * gait;
+      const stockWalk = !!(legs && groundWalkLegShare('hips', lastWalkClipName, 1));
+      if (walkShare <= 0.001) activeMotionTuning = motionTuningRef.current;
+      const tuning = stockWalk ? activeMotionTuning : DEFAULT_MOTION_TUNING;
+      if (walking) walkPhase += delta * (stockWalk ? tuning.cycleHz : WALK_CYCLE_HZ) * Math.PI * 2 * gait;
       const windowSpeed = Math.hypot(sway.windowSpeed.x, sway.windowSpeed.y);
       const breath = breathing.update(delta, { walking, windowSpeed, mood: emotionRef.current, sleep: lidsClosed });
+      const stockGround = walkShare > 0 && legs && groundWalkLegShare('hips', lastWalkClipName, 1)
+        ? stockWalkSupport(stockWalkGround(legs, legs.hipY - legs.ankleY, modelHeight, toesFromAnkle, tuning), walkPhase)
+        : undefined;
       const body = bodyPose({
         t: elapsed,
         leftArm: leftArmDirection,
@@ -561,6 +611,7 @@ export const VrmViewer = ({
         walkPhase: walkShare > 0 ? walkPhase : null,
         walkShare,
         walkArmDrops,
+        stockGround,
         sway: sway.offset,
         look: { x: neckX, y: neckY },
         mood: emotionRef.current,
@@ -568,11 +619,16 @@ export const VrmViewer = ({
         breath,
       });
       for (const [bone, [x, y, z]] of Object.entries(body)) pose(bone as BodyBone, x, y, z);
-      // The hips dip between steps (only without a motion, which moves them itself).
+      // A procedural step uses its grounded pelvis, not the clip's vertical or horizontal drift.
       if (hips && hipsRestY !== null) {
         // Standing clips are kept at rest height; procedural steps return there gradually.
-        hips.position.y = THREE.MathUtils.lerp(hips.position.y, hipsRestY, calm)
-          + walkBob(walkPhase) * modelHeight * walkShare * (1 - animated);
+        const groundedClip = groundWalkLegShare('hips', lastWalkClipName, locomotion);
+        hips.position.y = THREE.MathUtils.lerp(hips.position.y, hipsRestY, Math.min(1, calm + groundedClip))
+          + (stockGround?.hipOffset ?? walkBob(walkPhase) * modelHeight) * walkShare * Math.min(1, 1 - animated + groundedClip);
+        if (groundedClip > 0 && hipsRestXZ) {
+          hips.position.x = THREE.MathUtils.lerp(hips.position.x, hipsRestXZ[0], groundedClip);
+          hips.position.z = THREE.MathUtils.lerp(hips.position.z, hipsRestXZ[1], groundedClip);
+        }
       }
       // Desktop pet sitting on the ground: legs and hips go to the sitting pose over whatever
       // moved them (procedural or a motion), eased in and out.
@@ -660,7 +716,12 @@ export const VrmViewer = ({
       if (hips) {
         const hipLerp = 1 - Math.exp(-delta * 16);
         hipsSmoothY = hipsSmoothY === null ? hips.position.y : THREE.MathUtils.lerp(hipsSmoothY, hips.position.y, hipLerp);
-        hips.position.y = hipsSmoothY;
+        // Follow the same pelvis height the grounded ankle solver used, rather than lagging below
+        // it and making the stance leg look permanently bent or clipping a planted foot.
+        hips.position.y = stockGround
+          ? THREE.MathUtils.lerp(hipsSmoothY, hips.position.y, walkShare)
+          : hipsSmoothY;
+        if (stockGround) hipsSmoothY = hips.position.y;
       }
       if (sitSpec && seat > 0.001 && hips && hipsRestY !== null) {
         // Hände per IK an ihre sitzspezifischen Ruhepunkte (Schienbein, Knie, Oberschenkel, Hüfte) führen.
@@ -1137,12 +1198,25 @@ export const VrmViewer = ({
       for (const joint of model.springBoneManager?.joints ?? []) {
         let rest = springRest.get(joint);
         if (!rest) {
-          rest = { dir: joint.settings.gravityDir.clone(), power: joint.settings.gravityPower };
+          rest = {
+            dir: joint.settings.gravityDir.clone(),
+            power: joint.settings.gravityPower,
+            drag: joint.settings.dragForce,
+            tail: tailBones.has(joint.bone) || isWalkTail(joint.bone),
+          };
           springRest.set(joint, rest);
         }
         // Skirts fall along the legs however the body hangs (not over the head).
         const fallDir = hangRig && isSkirtJoint(joint.bone.name) ? skirtFall.copy(rest.dir).applyQuaternion(hangRig.turn) : rest.dir;
-        const pull = poseVector.copy(fallDir).multiplyScalar(rest.power).add(wind);
+        const pull = poseVector.copy(fallDir).multiplyScalar(rest.power);
+        if (rest.tail && petRef.current) {
+          const tail = walkTailSpring(rest.drag, walkShare);
+          joint.settings.dragForce = tail.drag;
+          pull.addScaledVector(wind, tail.wind);
+          pull.y -= tail.down;
+        } else {
+          pull.add(wind);
+        }
         // A skirt stays down instead of flipping up past the thighs.
         if (skirtHold > 0 && isSkirtJoint(joint.bone.name)) pull.y -= skirtHold;
         joint.settings.gravityPower = pull.length();
@@ -1227,14 +1301,16 @@ export const VrmViewer = ({
       petRef.current?.onStage(null);
       cleanupAudio();
       stopParts?.();
+      syncOutfit.current = null;
       stage.setHiddenParts([]); // Restore mesh visibility before the model goes back to its cache.
       stage.dispose();
       motionPlayerRef.current?.dispose();
       motionPlayerRef.current = null;
       for (const [joint, rest] of springRest) {
-        const settings = (joint as { settings: { gravityDir: THREE.Vector3; gravityPower: number } }).settings;
+        const settings = (joint as { settings: { gravityDir: THREE.Vector3; gravityPower: number; dragForce: number } }).settings;
         settings.gravityDir.copy(rest.dir);
         settings.gravityPower = rest.power;
+        if (rest.tail) settings.dragForce = rest.drag;
       }
       // Back to the cache in its loaded pose, for the next viewer of this model.
       hangRig?.reset();
@@ -1249,7 +1325,9 @@ export const VrmViewer = ({
   const motionCount = useAvatarMotions({
     loop,
     dance,
-    onLoops: pet?.onLoops,
+    onLoops: motionTest ? undefined : pet?.onLoops,
+    previewClip: motionTest?.clip,
+    onPreviewResult: motionTest?.onResult,
     model: loadedVrm,
     motions: motions.filter((m) => m.kind === 'vrma' || m.kind === 'fbx' || m.kind === 'vmd'),
     player: motionPlayerRef,
@@ -1267,6 +1345,11 @@ export const VrmViewer = ({
         data-gesture={playingGesture}
         className={pet ? 'w-full h-full' : 'w-full h-full cursor-grab active:cursor-grabbing'}
       />
+      {pet && motionTest && (error || loading) && (
+        <p role={error ? 'alert' : 'status'} className="absolute inset-x-0 top-3 text-center text-sm text-slate-200">
+          {error ?? t('avatar.vrmLoading')}
+        </p>
+      )}
       {!pet && <AvatarViewerChrome
         loading={loading}
         loadingLabel={t('avatar.vrmLoading')}

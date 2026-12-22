@@ -1,3 +1,4 @@
+import { DEFAULT_MOTION_TUNING, type MotionTuning } from './motionTuning';
 /**
  * Procedural body motion for avatars without (or between) imported motions: breathing, a slow
  * weight shift, arms that hang and drift, relaxed fingers, a walk cycle, and arms that lag
@@ -79,6 +80,21 @@ export function walkRelaxationShare(bone: string, locomotionWeight: number): num
   return 0;
 }
 
+const WALK_GROUND_BONES = /^(hips|(left|right)(UpperLeg|LowerLeg|Foot|Toes))$/;
+
+/** The starter clip's high rear swing does not match the desktop pet's slow travel.
+ * Keep user-authored walk animations intact. */
+export function groundWalkLegShare(bone: string, clipName: string | null, locomotionWeight: number): number {
+  return clipName === 'ual_walk.vrma' && WALK_GROUND_BONES.test(bone) ? locomotionWeight : 0;
+}
+
+const WALK_TORSO_BONES = new Set(['spine', 'chest', 'upperChest']);
+
+/** Synchronize the starter clip's torso with the procedural hips, but leave custom clips alone. */
+export function stockWalkTorsoShare(bone: string, clipName: string | null, locomotionWeight: number): number {
+  return clipName === 'ual_walk.vrma' && WALK_TORSO_BONES.has(bone) ? locomotionWeight : 0;
+}
+
 type FingerBone =
   | `${'left' | 'right'}${(typeof FINGERS)[number]}${(typeof SEGMENTS)[number]}`
   | `${'left' | 'right'}Thumb${'Metacarpal' | 'Proximal' | 'Distal'}`;
@@ -101,7 +117,7 @@ export function walkArmDrop(restElbow: { x: number; y: number } | null | undefin
   return Math.max(-0.2, Math.min(1.65, WALK_ARM_DOWN - restDown));
 }
 /** Thigh swing while walking (radians each way): the small steps of a calm stroll. */
-export const WALK_THIGH = 0.2;
+export const WALK_THIGH = 0.26;
 /** Leg length (hip to sole) as share of the model height. */
 const LEG_SHARE = 0.47;
 /** Ground covered per walk cycle (two steps), in model heights. */
@@ -111,7 +127,89 @@ export const WALK_STRIDE = 4 * LEG_SHARE * Math.sin(WALK_THIGH);
  * second (`petPhysics`), turned `WALK_TURN` towards its way (`petBehavior`); at this rate the
  * planted foot keeps pace with the ground instead of sliding (a test checks it).
  */
-export const WALK_CYCLE_HZ = 1.1;
+export const WALK_CYCLE_HZ = DEFAULT_MOTION_TUNING.cycleHz;
+
+const WALK_STANCE_SHARE = 0.6;
+
+
+export interface StockWalkGround {
+  legs: LegLengths;
+  front: number;
+  rear: number;
+  heel: number;
+  toe: number;
+  clearance: number;
+  drop: number;
+  hipOffset: number;
+  tuning?: MotionTuning;
+}
+
+/** Fit one symmetric ground plane to the model's leg length; no per-step hip bounce. */
+export function stockWalkGround(legs: LegLengths, restDrop: number, modelHeight: number, toesFromAnkle?: number, tuning = DEFAULT_MOTION_TUNING as MotionTuning): StockWalkGround {
+  const maxLength = legs.thigh + legs.shin;
+  const front = Math.min(tuning.strideFront * modelHeight, maxLength * 0.22);
+  // Extend the *rear* contact to keep a constant planted speed while sharing support for longer.
+  const rear = front * (4 * WALK_STANCE_SHARE - 1);
+  const toe = Math.min(modelHeight * 0.095, Math.max(modelHeight * 0.035, toesFromAnkle || modelHeight * 0.067));
+  const drop = Math.min(restDrop, Math.sqrt(Math.max(0, (maxLength * 0.996) ** 2 - rear ** 2)));
+  return { legs, front, rear, heel: toe * 0.34, toe, clearance: Math.min(modelHeight * tuning.clearance, maxLength * 0.04), drop, hipOffset: drop - restDrop, tuning };
+}
+
+/** Raise the pelvis through mid-stance, but never beyond either ankle's reachable height. */
+export function stockWalkSupport(ground: StockWalkGround, phase: number): StockWalkGround {
+  const maxLength = (ground.legs.thigh + ground.legs.shin) * 0.999;
+  const heightLimit = (at: number) => {
+    const foot = stockWalkFoot(at, ground);
+    return Math.sqrt(Math.max(0, maxLength ** 2 - foot.reach ** 2)) + (ground.drop - foot.drop);
+  };
+  const left = heightLimit(phase);
+  const right = heightLimit(phase + Math.PI);
+  // Round the corner where the limiting leg switches. Stay below both reach limits,
+  // but preserve the old height when a single knee clearly carries the weight.
+  const blend = maxLength * 0.018;
+  const overlap = Math.max(0, blend - Math.abs(left - right));
+  const drop = Math.min(left, right) - overlap ** 2 / (4 * blend);
+  return { ...ground, drop, hipOffset: ground.hipOffset + drop - ground.drop };
+}
+
+function walkEase(amount: number): number {
+  const u = Math.max(0, Math.min(1, amount));
+  return u * u * (3 - 2 * u);
+}
+
+/** Small continuation of the stance tangent through toe-off and heel strike. It decays
+ * locally, so the swinging foot still travels forward for most of the swing. */
+function swingEndpoint(u: number): number {
+  return u * Math.max(0, 1 - (u / 0.20) ** 2) ** 3;
+}
+
+/** Shared heel/toe pivots for both sides. During stance the contact point stays on the floor
+ * while the ankle moves around it instead of forcing the entire sole down. */
+export function stockWalkFoot(phase: number, ground: StockWalkGround) {
+  const { heelPitch, toePitch } = ground.tuning ?? DEFAULT_MOTION_TUNING;
+  const tau = 2 * Math.PI;
+  const cycle = ((phase % tau) + tau) % tau / tau;
+  const travel = ground.front + ground.rear;
+  const planted = cycle < WALK_STANCE_SHARE;
+  let reach: number;
+  let pitch: number;
+  let lift = 0;
+  if (planted) {
+    const u = cycle / WALK_STANCE_SHARE;
+    reach = ground.front - travel * u;
+    pitch = heelPitch * (1 - walkEase(u / 0.24)) + toePitch * walkEase((u - 0.60) / 0.40);
+  } else {
+    const u = (cycle - WALK_STANCE_SHARE) / (1 - WALK_STANCE_SHARE);
+    reach = -ground.rear + travel * (walkEase(u)
+      + (1 - WALK_STANCE_SHARE) / WALK_STANCE_SHARE * (swingEndpoint(1 - u) - swingEndpoint(u)));
+    // Roll out of toe push-off, return in time to land on the opposite edge of the foot.
+    pitch = toePitch * (1 - walkEase(u / 0.45)) + heelPitch * walkEase((u - 0.47) / 0.53);
+    lift = Math.sin(Math.PI * u) ** 2 * ground.clearance;
+  }
+  const pivot = pitch < 0 ? -ground.heel : ground.toe;
+  return { reach: reach + pivot * (1 - Math.cos(pitch)), drop: ground.drop - pivot * Math.sin(pitch) - lift, pitch, planted };
+}
+
 /** How far the hips drop between two steps (share of the model height). */
 const WALK_BOB = 0.012;
 
@@ -130,6 +228,7 @@ export interface BodyInput {
   /** Phase of the walk cycle (radians), or null when standing. */
   walkPhase: number | null;
   walkShare?: number;
+  stockGround?: StockWalkGround;
   walkArmDrops?: { left: number; right: number };
   /** Lag of the body behind the window's movement (from `BodySway`), about -1…1. */
   sway: { x: number; y: number };
@@ -282,7 +381,7 @@ export function bodyPose(input: BodyInput): BodyPose {
   return standing;
 }
 
-function fullBodyPose({ t, leftArm, rightArm, walkPhase, walkArmDrops, sway, look, mood, speaking = false, breath: breathState }: BodyInput): BodyPose {
+function fullBodyPose({ t, leftArm, rightArm, walkPhase, walkArmDrops, stockGround, sway, look, mood, speaking = false, breath: breathState }: BodyInput): BodyPose {
   const bias = postureForMood(mood);
   const breath = breathAt(t, breathState);
   const breathLag = breathAt(t, breathState, 0.25);
@@ -294,6 +393,10 @@ function fullBodyPose({ t, leftArm, rightArm, walkPhase, walkArmDrops, sway, loo
   const spineTwist = 0.02 * bias.swayScale * drift(t - 0.18, 2.2);
   const walking = walkPhase !== null;
   const step = walkPhase ?? 0;
+  // The hips follow the new supporting foot; the upper body catches up a little later.
+  const tuning = stockGround?.tuning ?? DEFAULT_MOTION_TUNING;
+  const stockRoll = walking && stockGround ? tuning.hipRoll * Math.sin(step - 0.14) : 0;
+  const stockCounterRoll = walking && stockGround ? tuning.torsoRoll * Math.sin(step - 0.44) : 0;
   const talkNod = speaking ? Math.sin(t * 4.1) * 0.022 + 0.015 * drift(t * 1.6, 5.3) : 0;
   const talkTilt = speaking ? 0.018 * drift(t * 1.2, 7.1) : 0;
   const talkChest = speaking ? Math.sin(t * 2.05) * 0.01 : 0;
@@ -305,22 +408,22 @@ function fullBodyPose({ t, leftArm, rightArm, walkPhase, walkArmDrops, sway, loo
     // Hüfte führt mit leichter Beckendrehung & Beckenhebung zur Standbeinseite.
     hips: [
       walking ? 0.018 * Math.cos(step * 2) : 0,
-      twist + (walking ? 0.075 * Math.sin(step) : armDir * 0.03 * (leftWeight - 0.5)),
-      shift + (walking ? 0.038 * Math.cos(step) : 0.014 * (leftWeight - 0.5)),
+      twist + (walking ? 0.06 * (stockGround ? Math.cos(step - 0.12) : Math.sin(step)) : armDir * 0.03 * (leftWeight - 0.5)),
+      shift + (walking ? (stockGround ? stockRoll : 0.038 * Math.cos(step)) : 0.014 * (leftWeight - 0.5)),
     ],
     spine: [
       breath * 0.012 + bias.spinePitch * (walking ? 0.5 : 1),
-      -spineTwist * 0.5 + look.x * 0.03 - (walking ? 0.05 * Math.sin(step - 0.1) : 0),
-      -spineShift * 0.65,
+      -spineTwist * 0.5 + look.x * 0.03 - (walking ? 0.05 * (stockGround ? Math.cos(step - 0.30) : Math.sin(step - 0.1)) : 0),
+      -spineShift * 0.65 - stockCounterRoll * 0.63,
     ],
     chest: [
       breath * 0.016 - look.y * 0.02 + bias.chestPitch + talkChest,
-      look.x * 0.04 - (walking ? 0.025 * Math.sin(step - 0.2) : 0),
-      -chestShift * 0.3,
+      look.x * 0.04 - (walking ? 0.025 * (stockGround ? Math.cos(step - 0.48) : Math.sin(step - 0.2)) : 0),
+      -chestShift * 0.3 - stockCounterRoll * 0.37,
     ],
     upperChest: [
       breathLag * 0.01 + bias.chestPitch * 0.4 + talkChest * 0.6,
-      look.x * 0.025 - (walking ? 0.02 * Math.sin(step - 0.25) : spineTwist * 0.2),
+      look.x * 0.025 - (walking ? 0.02 * (stockGround ? Math.cos(step - 0.58) : Math.sin(step - 0.25)) : spineTwist * 0.2),
       -chestShift * 0.15,
     ],
     neck: [
@@ -339,8 +442,10 @@ function fullBodyPose({ t, leftArm, rightArm, walkPhase, walkArmDrops, sway, loo
     // Drehungen um Y sind auf beiden Rig-Typen gleich; Z-Winkel folgen `dir`, X-Winkel dreht `forFacing`.
     const across = side === 'left' ? 1 : -1;
     const legPhase = side === 'left' ? step : step + Math.PI;
-    const swing = walking ? -1.2 * WALK_THIGH * Math.sin(legPhase) : 0.055 * bias.swayScale * drift(t, seed + 5);
-    const walkElbow = walking ? 0.08 + 0.14 * Math.max(0, -Math.sin(legPhase - 0.35)) : 0;
+    const swing = walking ? tuning.armSwing * WALK_THIGH * (stockGround ? Math.cos(legPhase) : -Math.sin(legPhase)) : 0.055 * bias.swayScale * drift(t, seed + 5);
+    const walkElbow = walking
+      ? (stockGround ? 0.12 + tuning.elbowSwing * Math.cos(legPhase - 0.40) : 0.08 + 0.14 * Math.max(0, -Math.sin(legPhase - 0.35)))
+      : 0;
     const talkHand = speaking ? 0.09 * (0.5 + 0.5 * drift(t * 1.4, seed + 6)) : 0;
     const talkWrist = speaking ? 0.04 * drift(t * 1.9, seed + 8) : 0;
     // Schlüsselbein / Schulter folgt Atmung, Armschwung und Fensterbewegung.
@@ -378,15 +483,28 @@ function fullBodyPose({ t, leftArm, rightArm, walkPhase, walkArmDrops, sway, loo
       ['right', rightArm],
     ] as const) {
       const phase = side === 'left' ? step : step + Math.PI;
+      if (stockGround) {
+        const target = stockWalkFoot(phase, stockGround);
+        const { flex, bend } = legReach(stockGround.legs, target.reach, target.drop);
+        const outward = dir * 0.05;
+        pose[`${side}UpperLeg`] = [-flex, 0, outward];
+        pose[`${side}LowerLeg`] = [bend, 0, 0];
+        pose[`${side}Foot`] = [flex - bend + target.pitch, 0, -outward];
+        pose[`${side}Toes`] = [target.planted ? -Math.max(0, target.pitch) * 0.58 : 0, 0, 0];
+        continue;
+      }
       // 3-Phasen-Gang: Hüftschwung, phasenverschobenes Schwungbein-Knie + Standbein-Nachgeben, Fußabrollen + Zehenabstoß.
       const thigh = WALK_THIGH * Math.sin(phase);
-      const swingKnee = 0.55 * Math.max(0, -Math.cos(phase - 0.12));
-      const stanceYield = 0.06 * Math.max(0, Math.sin(phase));
-      const knee = 0.05 + swingKnee + stanceYield;
-      pose[`${side}UpperLeg`] = [thigh - knee * 0.5, 0, -dir * 0.02 * Math.cos(phase)];
+      const swingKnee = 0.30 * Math.max(0, -Math.cos(phase - 0.12));
+      const stanceYield = 0.035 * Math.max(0, Math.sin(phase));
+      const knee = 0.035 + swingKnee + stanceYield;
+      // Keep each foot on its own side instead of bringing the knees together mid-step.
+      // Widen in the hip and return the sole to neutral with a small opposing ankle roll.
+      const outward = dir * (0.055 - 0.02 * Math.cos(phase));
+      pose[`${side}UpperLeg`] = [thigh - knee * 0.5, 0, outward];
       pose[`${side}LowerLeg`] = [knee, 0, 0];
-      pose[`${side}Foot`] = [-thigh * 0.4 - knee * 0.3 + 0.2 * Math.sin(phase), 0, 0];
-      pose[`${side}Toes`] = [0.24 * Math.max(0, Math.sin(phase - 0.2)) - 0.06 * Math.max(0, -Math.sin(phase)), 0, 0];
+      pose[`${side}Foot`] = [-thigh * 0.4 - knee * 0.3 + 0.14 * Math.sin(phase), 0, -outward];
+      pose[`${side}Toes`] = [0.16 * Math.max(0, Math.sin(phase - 0.2)) - 0.06 * Math.max(0, -Math.sin(phase)), 0, 0];
     }
   } else {
     // Contrapposto im Stehen: Standbein gestreckt, entlastetes Bein gibt weich nach & hält den Fuß geerdet.

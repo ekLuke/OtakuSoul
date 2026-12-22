@@ -12,6 +12,9 @@ import {
   floorSitPose,
   legReach,
   walkBob,
+  stockWalkGround,
+  stockWalkFoot,
+  stockWalkSupport,
   WALK_CYCLE_HZ,
   WALK_STRIDE,
   type BodyInput,
@@ -63,8 +66,115 @@ describe('bodyPose', () => {
     expect(step.leftUpperArm![0]).toBeLessThan(step.rightUpperArm![0]);
     // The leg coming forward bends its knee.
     const swing = bodyPose(input({ walkPhase: Math.PI }));
-    expect(swing.leftLowerLeg![0]).toBeGreaterThan(0.4);
+    expect(swing.leftLowerLeg![0]).toBeGreaterThan(0.25);
+    expect(swing.leftLowerLeg![0]).toBeLessThan(0.36);
     expect(swing.rightLowerLeg![0]).toBeLessThan(0.2);
+  });
+
+  it('keeps the knee swing bounded throughout the gait cycle on both rig facings', () => {
+    for (const facing of [-1, 1]) {
+      for (let frame = 0; frame < 60; frame += 1) {
+        const pose = bodyPose(input({ leftArm: facing, rightArm: -facing, walkPhase: frame * Math.PI / 30 }));
+        expect(Math.abs(pose.leftLowerLeg![0])).toBeLessThan(0.36);
+        expect(Math.abs(pose.rightLowerLeg![0])).toBeLessThan(0.36);
+        expect(Math.abs(pose.leftToes![0])).toBeLessThanOrEqual(0.16);
+      }
+    }
+  });
+
+  it('keeps knees and ankles on their own side while lengthening the step', () => {
+    for (const facing of [-1, 1]) {
+      for (let frame = 0; frame < 60; frame += 1) {
+        const pose = bodyPose(input({ leftArm: facing, rightArm: -facing, walkPhase: frame * Math.PI / 30 }));
+        expect(pose.leftUpperLeg![2] * facing).toBeGreaterThan(0.03);
+        expect(pose.rightUpperLeg![2] * facing).toBeLessThan(-0.03);
+        expect(pose.leftFoot![2] + pose.leftUpperLeg![2]).toBeCloseTo(0);
+        expect(pose.rightFoot![2] + pose.rightUpperLeg![2]).toBeCloseTo(0);
+      }
+    }
+    const contact = bodyPose(input({ walkPhase: Math.PI / 2 }));
+    expect(contact.leftUpperLeg![0] - contact.rightUpperLeg![0]).toBeGreaterThan(0.45);
+  });
+
+  it('rolls from heel to toe, with a brief shared support and no missing contact', () => {
+    const legs = { thigh: 0.34, shin: 0.31 };
+    const ground = stockWalkGround(legs, 0.64, 1.5);
+    let shared = 0;
+    for (let frame = 0; frame < 60; frame += 1) {
+      const phase = frame * Math.PI / 30;
+      const a = stockWalkFoot(phase, ground);
+      const b = stockWalkFoot(phase + Math.PI, ground);
+      expect(a.planted || b.planted).toBe(true);
+      if (a.planted && b.planted) shared++;
+      const pose = bodyPose(input({ walkPhase: phase, stockGround: ground }));
+      for (const [side, target] of [['left', a], ['right', b]] as const) {
+        const hip = pose[`${side}UpperLeg`]![0];
+        const knee = pose[`${side}LowerLeg`]![0];
+        expect(-legs.thigh * Math.cos(hip) - legs.shin * Math.cos(hip + knee)).toBeCloseTo(-target.drop, 7);
+        expect(-legs.thigh * Math.sin(hip) - legs.shin * Math.sin(hip + knee)).toBeCloseTo(target.reach, 7);
+        const [foot] = pose[`${side}Foot`]!;
+        expect(hip + knee + foot).toBeCloseTo(target.pitch, 7);
+        if (target.planted) {
+          const pivot = target.pitch < 0 ? -ground.heel : ground.toe;
+          expect(-target.drop - pivot * Math.sin(target.pitch)).toBeCloseTo(-ground.drop, 7);
+        }
+      }
+    }
+    expect(shared).toBeGreaterThanOrEqual(10);
+    expect(shared).toBeLessThanOrEqual(14);
+    expect(stockWalkFoot(0, ground).pitch).toBeLessThan(-0.25);
+    expect(stockWalkFoot(Math.PI * 0.12, ground).pitch).toBeLessThan(-0.1);
+    expect(stockWalkFoot(Math.PI * 1.16, ground).pitch).toBeGreaterThan(0.35);
+    expect(stockWalkFoot(1e-5, ground).reach).toBeCloseTo(stockWalkFoot(-1e-5, ground).reach, 5);
+  });
+
+  it('keeps the ankle velocity continuous through toe-off and heel strike', () => {
+    const ground = stockWalkGround({ thigh: 0.34, shin: 0.31 }, 0.64, 1.5);
+    const dt = 1e-5;
+    for (const phase of [0, Math.PI * 1.2, Math.PI * 2]) {
+      const sample = stockWalkFoot(phase, ground);
+      const before = stockWalkFoot(phase - dt, ground);
+      const after = stockWalkFoot(phase + dt, ground);
+      for (const axis of ['reach', 'drop', 'pitch'] as const) {
+        expect((sample[axis] - before[axis]) / dt).toBeCloseTo((after[axis] - sample[axis]) / dt, 3);
+      }
+    }
+  });
+
+  it('transfers support smoothly without overextending either leg', () => {
+    const legs = { thigh: 0.34, shin: 0.31 };
+    const base = stockWalkGround(legs, 0.64, 1.5);
+    const frames = 1440;
+    for (let frame = 0; frame < frames; frame++) {
+      const phase = frame * Math.PI * 2 / frames;
+      const dt = 1e-5;
+      const here = stockWalkSupport(base, phase);
+      const before = stockWalkSupport(base, phase - dt);
+      const after = stockWalkSupport(base, phase + dt);
+      expect(Math.abs(after.drop - 2 * here.drop + before.drop) / dt).toBeLessThan(0.001);
+      for (const legPhase of [phase, phase + Math.PI]) {
+        const { reach, drop } = stockWalkFoot(legPhase, here);
+        expect(Math.hypot(reach, drop)).toBeLessThan(legs.thigh + legs.shin);
+      }
+    }
+  });
+
+  it('raises the pelvis in single support so the stance knee extends without changing foot contact', () => {
+    const legs = { thigh: 0.34, shin: 0.31 };
+    const base = stockWalkGround(legs, 0.64, 1.5);
+    for (const phase of [Math.PI * 0.54, Math.PI * 1.54]) {
+      const lifted = stockWalkSupport(base, phase);
+      const side = phase < Math.PI ? 'left' : 'right';
+      const original = bodyPose(input({ walkPhase: phase, stockGround: base }));
+      const corrected = bodyPose(input({ walkPhase: phase, stockGround: lifted }));
+      const knee = corrected[`${side}LowerLeg`]![0];
+      expect(knee).toBeLessThan(0.18);
+      expect(knee).toBeLessThan(original[`${side}LowerLeg`]![0]);
+      const hip = corrected[`${side}UpperLeg`]![0];
+      const contact = stockWalkFoot(phase + (side === 'right' ? Math.PI : 0), lifted);
+      expect(-legs.thigh * Math.cos(hip) - legs.shin * Math.cos(hip + knee)).toBeCloseTo(-contact.drop, 7);
+      expect(lifted.hipOffset - base.hipOffset).toBeGreaterThan(0.01);
+    }
   });
 
   it('bends knees and steps forwards on VRM 0.x rigs too (they face the other way inside)', () => {

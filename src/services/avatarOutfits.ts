@@ -6,6 +6,8 @@ export const OUTFIT_COVERAGE = ['unknown', 'dressed', 'partly_dressed', 'undress
 export type OutfitCoverage = (typeof OUTFIT_COVERAGE)[number];
 export type OutfitSurface = 'chat' | 'desktop';
 
+export type OutfitVisibility = readonly { mesh: string; visible: boolean }[];
+
 export interface AvatarOutfit {
   label: string;
   coverage: OutfitCoverage;
@@ -106,9 +108,7 @@ export function wearAvatarOutfit(path: string, label: string, availableMeshes: s
   const wardrobe = readWardrobe(path);
   const outfit = wardrobe.outfits.find((entry) => entry.label === label);
   if (!outfit || !supportsWardrobe(path) || outfit.garments.some(({ mesh }) => !availableMeshes.includes(mesh))) return false;
-  const before = loadHiddenParts(path);
-  const changed = new Set(outfit.garments.map(({ mesh }) => mesh));
-  const hidden = [...before.filter((mesh) => !changed.has(mesh)), ...outfit.garments.filter(({ visible }) => !visible).map(({ mesh }) => mesh)];
+  const hidden = applyOutfitOverlay(loadHiddenParts(path), outfit.garments);
   return applyVisibility(path, wardrobe, { label, hidden });
 }
 
@@ -199,21 +199,30 @@ export function activeAvatarMix(path: string): Partial<Record<GarmentSlot, Wardr
     ? resolveOutfitMix(catalog, active.mix) : undefined;
 }
 
+/** Changes only named parts; a viewer can use this without writing wardrobe or storage. */
+export function applyOutfitOverlay(hidden: readonly string[], preview: OutfitVisibility): string[] {
+  const changed = new Set(preview.map(({ mesh }) => mesh));
+  return [...hidden.filter((mesh) => !changed.has(mesh)), ...preview.filter(({ visible }) => !visible).map(({ mesh }) => mesh)];
+}
+
 /** One garment per selected slot; unset slots and meshes outside the catalog remain untouched. */
+export function outfitMixVisibility(
+  catalog: WardrobeGarment[], selection: OutfitMix, availableMeshes: string[],
+): OutfitVisibility | undefined {
+  const mix = resolveOutfitMix(catalog, selection);
+  if (!mix) return undefined;
+  const managed = catalog.filter((garment) => mix[garment.slot]);
+  if (managed.some(({ meshes }) => meshes.some((mesh) => !availableMeshes.includes(mesh)))) return undefined;
+  return managed.flatMap(({ id, slot, meshes }) => meshes.map((mesh) => ({ mesh, visible: mix[slot]?.id === id })));
+}
+
 export function wearAvatarMix(path: string, selection: OutfitMix, availableMeshes: string[]): boolean {
   if (!supportsWardrobe(path)) return false;
   const wardrobe = readWardrobe(path);
-  const catalog = wardrobe.catalog ?? [];
-  const mix = resolveOutfitMix(catalog, selection);
-  if (!mix) return false;
-  const managed = catalog.filter((garment) => mix[garment.slot]);
-  if (managed.some(({ meshes }) => meshes.some((mesh) => !availableMeshes.includes(mesh)))) return false;
-  const controlled = new Set(managed.flatMap(({ meshes }) => meshes));
+  const visibility = outfitMixVisibility(wardrobe.catalog ?? [], selection, availableMeshes);
+  if (!visibility) return false;
   const before = loadHiddenParts(path);
-  const hidden = [
-    ...before.filter((mesh) => !controlled.has(mesh)),
-    ...managed.filter(({ id, slot }) => mix[slot]?.id !== id).flatMap(({ meshes }) => meshes),
-  ];
+  const hidden = applyOutfitOverlay(before, visibility);
   const previous = wardrobe.active && 'mix' in wardrobe.active && equalParts(wardrobe.active.hidden, before)
     ? wardrobe.active.mix : {};
   return applyVisibility(path, wardrobe, { mix: { ...previous, ...selection }, hidden });

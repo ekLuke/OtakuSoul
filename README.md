@@ -445,3 +445,5 @@ Licensed under the **GNU General Public License v3.0** (`GPL-3.0-only`).
   <img src="src/assets/brand/otakusoul-icon.png" alt="OtakuSoul Icon" width="120" /><br>
   <em>Infinite Worlds. One Soul.</em>
 </p>
+
+Fork maintainers: see [independent motion patches](docs/fork-motion-patches.md) for data-only updates without rebuilding the installer.

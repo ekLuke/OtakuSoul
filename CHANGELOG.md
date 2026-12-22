@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.6-beta.6]
+
+- Preview wardrobe combinations directly on the selected VRM before applying them.
+- Add an animation preview lab with local clips and numbered desktop companion poses.
+- Improve the starter gait with smoother weight transfer, heel and toe contact, natural torso movement and calmer tail springs.
+- Separate signed gait parameter patches from the full core installer, with independent Beta and Stable patch channels and a bundled-settings fallback.
+
 ## [0.8.6-beta.5]
 
 - Relax arm and hand poses while walking, and finish braking before settling into idle.

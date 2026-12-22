@@ -4096,7 +4096,7 @@ dependencies = [
 
 [[package]]
 name = "otakusoul"
-version = "0.8.6-beta.5"
+version = "0.8.6-beta.6"
 dependencies = [
  "arboard",
  "ash",
@@ -4114,6 +4114,7 @@ dependencies = [
  "keyring",
  "kokoro-en",
  "libc",
+ "minisign-verify",
  "ndarray",
  "ort",
  "otakusoul-lore",
@@ -4149,6 +4150,7 @@ dependencies = [
  "tauri-plugin-updater",
  "tauri-plugin-window-state",
  "tauri-winrt-notification",
+ "tempfile",
  "tokio",
  "tokio-tungstenite 0.30.0",
  "tracing",

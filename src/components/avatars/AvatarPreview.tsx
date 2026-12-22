@@ -6,6 +6,7 @@ import { Live2dCoreGate } from '../avatar/Live2dCoreGate';
 import { useStoreFields } from '../../store/useAppStore';
 import { useTranslation } from '../../i18n';
 import { AvatarSkeleton } from '../ui';
+import type { OutfitVisibility } from '../../services/avatarOutfits';
 import type { AvatarKind } from '../../types';
 
 const MmdViewer = lazy(() => import('../avatar/MmdViewer'));
@@ -28,6 +29,7 @@ interface AvatarPreviewProps {
   /** Takes a picture by itself once the model shows (for models without a preview picture). */
   onAutoSnapshot?: (picture: string) => void;
   onMeshNames?: (names: string[]) => void;
+  outfitPreview?: OutfitVisibility;
 }
 
 /** Tries for a picture this often, `AUTO_SNAPSHOT_MS` apart (large models load for a while). */
@@ -35,22 +37,23 @@ const AUTO_SNAPSHOT_TRIES = 12;
 const AUTO_SNAPSHOT_MS = 1500;
 
 /** A live, movable preview of one model, with the same viewer as the chat. */
-export function AvatarPreview({ kind, path, captureRef, onAutoSnapshot, onMeshNames }: AvatarPreviewProps) {
+export function AvatarPreview({ kind, path, captureRef, onAutoSnapshot, onMeshNames, outfitPreview }: AvatarPreviewProps) {
   const { t, tEmotion } = useTranslation();
   const containerRef = useRef<HTMLDivElement>(null);
   const autoSnapshot = useRef(onAutoSnapshot);
   useEffect(() => {
     autoSnapshot.current = onAutoSnapshot;
   });
-  const wantsAuto = !!onAutoSnapshot;
+  const previewing = !!outfitPreview;
+  const wantsAuto = !!onAutoSnapshot && !previewing;
 
   useEffect(() => {
     if (!captureRef) return;
-    captureRef.current = () => (containerRef.current ? takeSnapshot(containerRef.current) : null);
+    captureRef.current = () => (!previewing && containerRef.current ? takeSnapshot(containerRef.current) : null);
     return () => {
       captureRef.current = null;
     };
-  }, [captureRef]);
+  }, [captureRef, previewing]);
 
   // The first drawn frame may still be mid-load: the picture is taken on the second success in a row.
   useEffect(() => {
@@ -113,7 +116,7 @@ export function AvatarPreview({ kind, path, captureRef, onAutoSnapshot, onMeshNa
           <GltfViewer key={path} {...props} />
         </Suspense>
       ) : (
-        <VrmViewer key={path} {...props} onMeshNames={onMeshNames} />
+        <VrmViewer key={path} {...props} onMeshNames={onMeshNames} outfitPreview={outfitPreview} />
       )}
     </div>
   );

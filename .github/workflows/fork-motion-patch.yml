@@ -1,0 +1,65 @@
+name: Publish signed motion patch (fork)
+on:
+  push:
+    tags: ['otaku-motion-v1-beta-r*', 'otaku-motion-v1-stable-r*']
+permissions:
+  contents: read
+concurrency:
+  group: motion-patch-fork
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.repository == 'ekLuke/OtakuSoul'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Validate exact release tag and data-only snapshot
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF_NAME" =~ ^otaku-motion-v1-(beta|stable)-r([1-9][0-9]*)$ ]]
+          CHANNEL="${BASH_REMATCH[1]}"
+          REV="${BASH_REMATCH[2]}"
+          node tools/validate_motion_patch.mjs "$CHANNEL"
+          test "$(node -p "require('./presets/patches/motion-v1-$CHANNEL.json').revision")" = "$REV"
+          echo "CHANNEL=$CHANNEL" >> "$GITHUB_ENV"
+          mkdir patch-output
+          cp "presets/patches/motion-v1-$CHANNEL.json" patch-output/motion.json
+      - name: Sign snapshot with existing fork key
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.OTAKUSOUL_FORK_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.OTAKUSOUL_FORK_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          test -n "$TAURI_SIGNING_PRIVATE_KEY"
+          npm run tauri -- signer sign patch-output/motion.json
+          test -s patch-output/motion.json.sig
+      - name: Publish independently of the Windows installer
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG="otaku-motion-v1-$CHANNEL"
+          REV=$(node -p 'require("./patch-output/motion.json").revision')
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            mkdir previous-patch
+            gh release download "$TAG" -p motion.json -D previous-patch
+            OLD=$(node -p 'require("./previous-patch/motion.json").revision')
+            if [[ ! "$OLD" =~ ^[0-9]+$ || "$REV" -le "$OLD" ]]; then
+              echo 'Refusing unchanged or older revision' >&2; exit 1
+            fi
+            gh release upload "$TAG" patch-output/motion.json patch-output/motion.json.sig --clobber
+          else
+            gh release create "$TAG" patch-output/motion.json patch-output/motion.json.sig \
+              --target "$GITHUB_SHA" --prerelease --latest=false \
+              --title "Motion settings ($CHANNEL)" \
+              --notes 'Signed data-only gait settings for compatible fork builds. Not a Windows installer.'
+          fi
