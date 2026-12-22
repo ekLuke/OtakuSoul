@@ -9,6 +9,16 @@ use tokio::sync::{Mutex, RwLock};
 use tracing::{error, info, warn};
 use ts_rs::TS;
 
+/// Start the bundled inference executable without opening a separate Windows console.
+/// Its stdout/stderr are still captured by the app so the server log remains available.
+fn llama_command(binary: &Path) -> Command {
+    #[allow(unused_mut)]
+    let mut cmd = Command::new(binary);
+    #[cfg(windows)]
+    cmd.creation_flags(windows::Win32::System::Threading::CREATE_NO_WINDOW.0);
+    cmd
+}
+
 /// Video memory a start with every layer on the GPU needs (model, KV cache, runtime buffers
 /// and a vision projector); `None` when only part of the model goes to the GPU.
 fn vram_need(config: &LlamaServerConfig) -> Option<u64> {
@@ -542,7 +552,7 @@ impl LlamaServerManager {
         binary: &Path,
         library_env: Option<&(&str, std::ffi::OsString)>,
     ) -> Option<String> {
-        let mut cmd = Command::new(binary);
+        let mut cmd = llama_command(binary);
         cmd.arg("--list-devices");
         if let Some((var, value)) = library_env {
             cmd.env(var, value);
@@ -733,7 +743,7 @@ impl LlamaServerManager {
             }
         }
 
-        let mut cmd = Command::new(&binary_path);
+        let mut cmd = llama_command(&binary_path);
         let mut library_env = None;
 
         if let Some(parent) = binary_path.parent() {
