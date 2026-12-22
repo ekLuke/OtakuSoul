@@ -8,6 +8,7 @@ import { RECOVER_PHASES, type HangGrip } from '../avatar/hangTimeline';
 import type { SeatPose } from '../avatar/proceduralBody';
 import { WALK_PACE } from '../companion/petPhysics';
 import { ModalOverlay } from '../ui/ModalOverlay';
+import { PET_FEET_SHARE, petFigureTop } from '../../services/avatarViewState';
 
 export function playableVrmMotions(motions: AvatarMotion[]) {
   return motions.filter(({ kind }) => ['vrma', 'fbx', 'vmd'].includes(kind));
@@ -80,6 +81,8 @@ export function AvatarMotionLab({ path, name, onClose }: { path: string; name: s
   const [pose, setPose] = useState<PreviewPose>({});
   const [failed, setFailed] = useState(false);
   const [turn, setTurn] = useState(35);
+  const [zoom, setZoom] = useState(100);
+  const [expanded, setExpanded] = useState(false);
   const stage = useRef<AvatarStage | null>(null);
   const viewport = useRef<HTMLDivElement>(null);
   const nextId = useRef(0);
@@ -105,6 +108,11 @@ export function AvatarMotionLab({ path, name, onClose }: { path: string; name: s
     },
   }), []);
   useEffect(() => { stage.current?.setTurn(turn * Math.PI / 180); }, [ready, turn]);
+  useEffect(() => {
+    const scale = zoom / 100;
+    const lift = (petFigureTop({ zoom: scale, lift: 0 }) - PET_FEET_SHARE) / 2;
+    stage.current?.setFraming({ zoom: scale, lift });
+  }, [ready, zoom, expanded]);
 
   useEffect(() => {
     const scenario = run?.scenario;
@@ -148,18 +156,19 @@ export function AvatarMotionLab({ path, name, onClose }: { path: string; name: s
       setRun({ id, clip: { motion: selectedMotion, id } });
     }
   };
-  const walkClips = useMemo(() => inventory?.filter((motion) => motion.role === 'walk') ?? [], [inventory]);
+  const scenarioClips = useMemo(() => inventory?.filter((motion) => motion.role === 'walk' || motion.role === 'idle') ?? [], [inventory]);
 
   return (
     <ModalOverlay onClose={onClose} aria-labelledby={heading} className="fixed inset-0 z-50 grid place-items-center bg-black/70 p-3">
-      <section className="max-h-full w-full max-w-3xl space-y-3 overflow-y-auto rounded-card border border-slate-700 bg-app p-4">
+      <section className={`max-h-full w-full space-y-3 overflow-y-auto rounded-card border border-slate-700 bg-app p-4 ${expanded ? 'max-w-none' : 'max-w-6xl'}`}>
         <header className="flex items-center justify-between gap-2">
           <h2 id={heading} className="text-lg font-semibold">{t('motionLab.title')} · {name}</h2>
+          <button type="button" className="ml-auto rounded border border-slate-700 px-3 py-1 text-sm" aria-pressed={expanded} onClick={() => setExpanded(!expanded)}>{t(expanded ? 'motionLab.reduce' : 'motionLab.expand')}</button>
           <button type="button" className="rounded border border-slate-700 px-3 py-1 text-sm" onClick={onClose}>{t('motionLab.close')}</button>
         </header>
         <p className="text-sm text-slate-300">{t('motionLab.hint')}</p>
-        <div ref={viewport} className="h-[min(48vh,28rem)] min-h-52 overflow-hidden rounded-lg border border-slate-800 bg-slate-950">
-          <VrmViewer modelPath={path} pet={pet} motions={run?.scenario?.walk ? walkClips : undefined} {...pose}
+        <div ref={viewport} className={`min-h-52 overflow-hidden rounded-lg border border-slate-800 bg-slate-950 ${expanded ? 'h-[75vh]' : 'h-[65vh]'}`}>
+          <VrmViewer modelPath={path} pet={pet} motions={run?.clip ? undefined : scenarioClips} {...pose}
             motionTest={{ clip: run?.clip ?? null,
               onResult: (ok) => { if (!ok) { setFailed(true); stop(); } },
               onEnd: () => setRun(null),
@@ -187,6 +196,10 @@ export function AvatarMotionLab({ path, name, onClose }: { path: string; name: s
           {t('motionLab.turn')}
           <input type="range" min={-100} max={100} value={turn} onChange={(event) => setTurn(Number(event.target.value))} />
         </label>
+        <div className="flex flex-wrap items-center gap-3 text-sm">
+          <label className="flex items-center gap-2">{t('motionLab.zoom')}<input type="range" aria-label={t('motionLab.zoom')} aria-valuetext={`${zoom}%`} min={60} max={200} step={5} value={zoom} onChange={(event) => setZoom(Number(event.target.value))} /><output>{zoom}%</output></label>
+          <button type="button" className="rounded border border-slate-700 px-3 py-1" onClick={() => { setZoom(100); setTurn(35); }}>{t('motionLab.resetView')}</button>
+        </div>
         {inventoryError && <p role="alert" className="text-sm text-slate-300">{t('motionLab.inventoryError')}</p>}
         {failed && <p role="alert" className="text-sm text-red-300">{t('motionLab.clipError')}</p>}
       </section>

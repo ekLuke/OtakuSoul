@@ -29,7 +29,7 @@ import {
   GUEST_FROM_GROUP,
   loadGuestCharacter,
   loadPetPlacement,
-  petWindowSize,
+  petOpeningPlacement,
   PET_VISIBILITY_EVENT,
   onGuestCharacterChange,
   PET_GUEST_READY_EVENT,
@@ -233,7 +233,7 @@ export function useDesktopPetGuestBridge(enabled = true) {
         }
         if (open) return send(true);
         const placement = loadPetPlacement(true);
-        void api.togglePetGuest(true, { x: placement.x, y: placement.y, ...petWindowSize(placement.height) }).catch(() => {});
+        void petOpeningPlacement(placement).then((opening) => api.togglePetGuest(true, opening)).catch(() => {});
       }, FOLLOW_MS);
     };
     follow();

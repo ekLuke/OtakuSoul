@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { PetBehavior } from '../components/companion/petBehavior';
 import { primaryPetPosition } from '../components/companion/pet/petMonitorPlacement';
+import { monitorPetWindowSize } from '../services/desktopPet';
 
 describe('move the pet to the primary work area', () => {
   const size = { width: 300, height: 440 };
@@ -37,4 +38,13 @@ describe('move the pet to the primary work area', () => {
     expect(cues).not.toContainEqual({ kind: 'event', event: 'thrown' });
     expect(pet.come(800, -1)).toBe(true);
   });
+});
+
+
+it('scales against the work area without persisting an already scaled size', () => {
+  expect(monitorPetWindowSize(440,{width:1920,height:1040},1,true)).toEqual({width:300,height:440});
+  expect(monitorPetWindowSize(440,{width:3840,height:2080},2,true)).toEqual({width:300,height:440});
+  expect(monitorPetWindowSize(440,{width:3840,height:2080},1,true)).toEqual({width:600,height:880});
+  expect(monitorPetWindowSize(440,{width:3840,height:2080},1,false)).toEqual({width:300,height:440});
+  expect(monitorPetWindowSize(900,{width:640,height:480},1,true).height).toBeLessThan(480);
 });

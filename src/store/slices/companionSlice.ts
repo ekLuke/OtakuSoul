@@ -11,7 +11,7 @@ import type {
 } from '../../types';
 import type { SliceCreator } from '../storeTypes';
 import { reportFailure } from '../reportFailure';
-import { loadPetPlacement, petWindowSize } from '../../services/desktopPet';
+import { loadPetPlacement, petOpeningPlacement } from '../../services/desktopPet';
 
 /** Desktop companion: hormones, tools, MCP servers, plugins and the desktop pet. */
 export interface CompanionSlice {
@@ -164,7 +164,7 @@ export const createCompanionSlice: SliceCreator<CompanionSlice> = (set, get) => 
   toggleDesktopPet: async (enable) => {
     try {
       const placement = loadPetPlacement();
-      const res = await api.toggleDesktopPet(enable, { x: placement.x, y: placement.y, ...petWindowSize(placement.height) });
+      const res = await api.toggleDesktopPet(enable, await petOpeningPlacement(placement));
       await get().fetchCompanionState();
       return res;
     } catch (e) {

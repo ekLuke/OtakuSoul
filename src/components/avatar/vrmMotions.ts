@@ -404,6 +404,12 @@ export class AvatarMotionPlayer implements Dancer {
     return Math.min(1, weight);
   }
 
+  /** Starter idle only; a deliberately imported pose or gesture is not rewritten. */
+  get starterIdleWeight(): number {
+    return this.idle?.isRunning() && this.idle.getClip().name === 'ual_idle.vrma'
+      ? this.idle.getEffectiveWeight() : 0;
+  }
+
   /**
    * How much of the body the standing loops (idle, talking) drive: the part of `bodyWeight` whose
    * legs and hips the viewer replaces by the calm standing pose (`CALM_BONES`). Game animation

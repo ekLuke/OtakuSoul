@@ -48,3 +48,17 @@ it('drives the desktop poses separately from imported clips', () => {
   expect(motionTestPose(stop, 1, 1800).loop).toBe('walk');
   expect(motionTestPose(stop, 1, 2400).loop).toBeNull();
 });
+
+
+it('expands the animation preview and resets its zoom',async()=>{
+  vi.mocked(api.scanAvatarMotions).mockResolvedValue([]);
+  render(<AvatarMotionLab path="/local/Ruru.vrm" name="Ruru" onClose={()=>{}}/>);
+  const expand=screen.getByRole('button',{name:'motionLab.expand'});
+  fireEvent.click(expand);
+  expect(screen.getByRole('button',{name:'motionLab.reduce'}).getAttribute('aria-pressed')).toBe('true');
+  const zoom=screen.getByRole('slider',{name:'motionLab.zoom'});
+  fireEvent.change(zoom,{target:{value:'165'}});
+  expect(screen.getByText('165%')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button',{name:'motionLab.resetView'}));
+  expect(screen.getByText('100%')).toBeTruthy();
+});

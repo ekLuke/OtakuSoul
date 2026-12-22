@@ -490,6 +490,7 @@ export function buildPetMenu(a: PetMenuArgs): PetMenuModel {
       id: 'display',
       title: t('pet.groupDisplay'),
       items: [
+        toggle('autoMonitorScale', 'pet.autoMonitorScale'),
         {
           kind: 'choice',
           id: 'frameRate',

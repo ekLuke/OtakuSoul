@@ -21,7 +21,7 @@ import { createAvatarStage, createBlinker, meshNames, neverCull, type AvatarStag
 import { loadHiddenParts, onHiddenPartsChange } from '../../services/desktopPet';
 import { applyOutfitOverlay, supportsWardrobe, type OutfitVisibility } from '../../services/avatarOutfits';
 import { AvatarViewerChrome } from './AvatarViewerChrome';
-import { bodyPose, Breathing, BodySway, computeSitPose, groundWalkLegShare, resolveSeatPose, squatLegs, stockWalkGround, stockWalkSupport, stockWalkTorsoShare, walkArmDrop, walkBob, walkRelaxationShare, WALK_CYCLE_HZ, type BodyBone, type LegLengths, type SeatPose } from './proceduralBody';
+import { bodyPose, Breathing, BodySway, computeSitPose, groundWalkLegShare, resolveSeatPose, relaxedIdleArmShare, squatLegs, stockWalkGround, stockWalkSupport, stockWalkTorsoShare, walkArmDrop, walkBob, walkRelaxationShare, WALK_CYCLE_HZ, type BodyBone, type LegLengths, type SeatPose } from './proceduralBody';
 import { FACE_ALIASES, findFaceFallbacks, type FaceMorphBind } from './vrmFaceFallback';
 import { measureWalkFingers } from './walkFingers';
 import { PET_EDGE_SEAT, petLedgeHeight } from '../../services/avatarViewState';
@@ -60,6 +60,7 @@ import {
 } from './handTimeline';
 import { FLOOR_CUPS, PLACE_MS, handHeight, placeMotion, swapMotion } from '../../games/shells';
 import { HangRig, isSkirtJoint } from './petHang';
+import { RigPoseBuffer } from './rigPoseBuffer';
 import { GaitMeter, WalkPoseBlend } from './gait';
 import type { Hang, Recover } from './hangTimeline';
 import { useAvatarMotions } from './useAvatarMotions';
@@ -294,6 +295,7 @@ export const VrmViewer = ({
     let tailBones = new Set<THREE.Object3D>();
     /** Hanging and getting up (desktop pet only), made once the model is loaded. */
     let hangRig: HangRig | null = null;
+    let mixerPose: RigPoseBuffer | null = null;
     let morphBinds: FaceMorphBind[] = [];
     const cleanupAudio = audioPlayer.onAudioFrame((_amplitude, visemes) => {
       audioVisemes = visemes;
@@ -368,6 +370,7 @@ export const VrmViewer = ({
         };
         walkFingerHinges = measureWalkFingers(loaded.humanoid);
         vrm = loaded;
+        if (petRef.current) mixerPose = new RigPoseBuffer(loaded.humanoid.normalizedHumanBonesRoot, loaded.humanoid.getNormalizedBoneNode('hips'));
         if (petRef.current) tailBones = tailSkinBones(loaded.scene);
         morphBinds = findFaceFallbacks(loaded.scene, loaded.expressionManager);
         neverCull(loaded.scene);
@@ -507,7 +510,7 @@ export const VrmViewer = ({
     const sitBoneQuats = new Map<string, THREE.Quaternion>();
     const sitHandSmooth = { left: new THREE.Vector3(), right: new THREE.Vector3(), ready: false };
     /** Spring settings of hair and cloth as loaded, to add the window's wind to (and restore). */
-    const springRest = new Map<object, { dir: THREE.Vector3; power: number; drag: number; tail: boolean }>();
+    const springRest = new Map<object, { dir: THREE.Vector3; power: number; drag: number; tail: boolean; hair: boolean; tissue: boolean; stiffness: number }>();
     const wind = new THREE.Vector3();
     const skirtFall = new THREE.Vector3();
     let neckX = 0;
@@ -540,18 +543,24 @@ export const VrmViewer = ({
       // A. Imported motions first; the procedural pose (breathing, resting arms) fills in
       // whatever share of the body they do not drive, the head always follows the mouse.
       const motionPlayer = motionPlayerRef.current;
+      mixerPose?.restoreMixerPose();
       // The mouse look is added on top every frame, so the head starts from rest (or from
       // the motion, which overwrites it if it animates the head).
-      model.humanoid.getNormalizedBoneNode('head')?.quaternion.identity();
+      if (!mixerPose) model.humanoid.getNormalizedBoneNode('head')?.quaternion.identity();
       // The upper chest too: no procedural pose sets it, so a bend added on top (pet hanging)
       // would otherwise stay when no motion drives it.
-      model.humanoid.getNormalizedBoneNode('upperChest')?.quaternion.identity();
+      if (!mixerPose) model.humanoid.getNormalizedBoneNode('upperChest')?.quaternion.identity();
       // The hips start from rest too (a motion moves them itself; sitting and steps add on top).
       const hips = model.humanoid.getNormalizedBoneNode('hips');
-      if (hips && hipsRestY !== null) hips.position.y = hipsRestY;
+      if (!mixerPose && hips && hipsRestY !== null) hips.position.y = hipsRestY;
       // A walk motion plays as fast as the window really goes (measured last frame).
       motionPlayer?.setLoopSpeed(gaitMeter.gait);
       motionPlayer?.update(delta);
+      mixerPose?.captureMixerPose();
+      if (mixerPose && (hangRef.current || recoverRef.current || hangRig?.poseActive)) {
+        mixerPose.preserveLimbLengths();
+        if (hips && hipsRestXZ && hipsRestY !== null) hips.position.set(hipsRestXZ[0], hipsRestY, hipsRestXZ[1]);
+      }
       const animated = motionPlayer?.bodyWeight ?? 0;
       // Idle and talking motions keep their upper body, but not their legs and hips (see CALM_BONES).
       const calm = motionPlayer?.standingWeight ?? 0;
@@ -564,19 +573,21 @@ export const VrmViewer = ({
         lastWalkClipName = motionPlayer?.locomotionClipName ?? null;
       }
       const locomotion = freePose ? lastWalkClipWeight * (walking ? 1 : walkShare) : 0;
+      const relaxedIdle = !!petRef.current && freePose && !loopRef.current;
+      const idleArms = relaxedIdle ? motionPlayer?.starterIdleWeight ?? 0 : 0;
       const pose = (name: Parameters<typeof model.humanoid.getNormalizedBoneNode>[0], x: number, y: number, z: number) => {
         const bone = model.humanoid.getNormalizedBoneNode(name);
         // The procedural share of this bone: what no motion drives, plus the calm legs of standing loops.
         const share = Math.min(1, 1 - animated + (CALM_BONES.has(name)
           ? calm + groundWalkLegShare(name, lastWalkClipName, locomotion)
-          : walkRelaxationShare(name, locomotion) + stockWalkTorsoShare(name, lastWalkClipName, locomotion)));
+          : walkRelaxationShare(name, locomotion, lastWalkClipName === 'ual_walk.vrma') + relaxedIdleArmShare(name, idleArms) + stockWalkTorsoShare(name, lastWalkClipName, locomotion)));
         if (!bone || share <= 0.001) return;
         poseQuaternion.setFromEuler(poseEuler.set(x, y, z));
-        const hinge = walkShare > 0 ? walkFingerHinges?.get(name) : undefined;
+        const hinge = walkShare > 0 || relaxedIdle ? walkFingerHinges?.get(name) : undefined;
         if (hinge) {
           const phase = walkPhase + (name.startsWith('right') ? Math.PI : 0);
           fingerQuaternion.setFromAxisAngle(hinge.axis, hinge.flex * (1 + 0.08 * Math.sin(phase - 0.65 - hinge.phaseOffset)));
-          poseQuaternion.slerp(fingerQuaternion, walkShare);
+          poseQuaternion.slerp(fingerQuaternion, Math.max(walkShare, relaxedIdle ? 1 : 0));
         }
         if (share >= 0.999) bone.quaternion.copy(poseQuaternion);
         else bone.quaternion.slerp(poseQuaternion, share);
@@ -611,6 +622,7 @@ export const VrmViewer = ({
         walkPhase: walkShare > 0 ? walkPhase : null,
         walkShare,
         walkArmDrops,
+        relaxedIdle,
         stockGround,
         sway: sway.offset,
         look: { x: neckX, y: neckY },
@@ -1195,6 +1207,7 @@ export const VrmViewer = ({
       const skirtHold = rigSeat === null && seatEase.moving && seatEase.rising ? SKIRT_HOLD * (1 - seat) : 0;
       wind.set(-speed.x * 0.5, speed.y * 0.5, 0);
       if (wind.lengthSq() > 4) wind.setLength(2);
+      const hangingHair = hangRig ? THREE.MathUtils.smoothstep(1 - poseVector.set(0, 1, 0).applyQuaternion(hangRig.turn).y, 0.6, 1.65) : 0;
       for (const joint of model.springBoneManager?.joints ?? []) {
         let rest = springRest.get(joint);
         if (!rest) {
@@ -1202,6 +1215,9 @@ export const VrmViewer = ({
             dir: joint.settings.gravityDir.clone(),
             power: joint.settings.gravityPower,
             drag: joint.settings.dragForce,
+            stiffness: joint.settings.stiffness,
+            hair: /hair|bang|spikeback|pigtail|strand|flyaway/i.test(joint.bone.name),
+            tissue: /thigh.*jiggle|tummy|butt|boob|breast/i.test(joint.bone.name),
             tail: tailBones.has(joint.bone) || isWalkTail(joint.bone),
           };
           springRest.set(joint, rest);
@@ -1209,12 +1225,25 @@ export const VrmViewer = ({
         // Skirts fall along the legs however the body hangs (not over the head).
         const fallDir = hangRig && isSkirtJoint(joint.bone.name) ? skirtFall.copy(rest.dir).applyQuaternion(hangRig.turn) : rest.dir;
         const pull = poseVector.copy(fallDir).multiplyScalar(rest.power);
-        if (rest.tail && petRef.current) {
+        joint.settings.stiffness = rest.stiffness;
+        if (rest.tissue && petRef.current) {
+          // Soft tissue is attached to the body, not a piece of fabric exposed to wind.
+          const stable = !!hangRig?.poseActive || seat > .01;
+          joint.settings.dragForce = stable ? Math.max(rest.drag, .8) : rest.drag;
+          if (stable) joint.settings.stiffness = Math.max(rest.stiffness, 1.25);
+        } else if (rest.hair && petRef.current && hangingHair > .001) {
+          // World gravity wins over the authored upright hairstyle when inverted.
+          joint.settings.stiffness = THREE.MathUtils.lerp(rest.stiffness, .075, hangingHair);
+          joint.settings.dragForce = THREE.MathUtils.lerp(rest.drag, .65, hangingHair);
+          pull.lerp(skirtFall.set(0, -Math.max(rest.power, .85), 0), hangingHair);
+          pull.addScaledVector(wind, 1 - .85 * hangingHair);
+        } else if (rest.tail && petRef.current) {
           const tail = walkTailSpring(rest.drag, walkShare);
           joint.settings.dragForce = tail.drag;
           pull.addScaledVector(wind, tail.wind);
           pull.y -= tail.down;
         } else {
+          joint.settings.dragForce = rest.drag;
           pull.add(wind);
         }
         // A skirt stays down instead of flipping up past the thighs.
@@ -1307,10 +1336,11 @@ export const VrmViewer = ({
       motionPlayerRef.current?.dispose();
       motionPlayerRef.current = null;
       for (const [joint, rest] of springRest) {
-        const settings = (joint as { settings: { gravityDir: THREE.Vector3; gravityPower: number; dragForce: number } }).settings;
+        const settings = (joint as { settings: { gravityDir: THREE.Vector3; gravityPower: number; dragForce: number; stiffness: number } }).settings;
         settings.gravityDir.copy(rest.dir);
         settings.gravityPower = rest.power;
-        if (rest.tail) settings.dragForce = rest.drag;
+        settings.dragForce = rest.drag;
+        settings.stiffness = rest.stiffness;
       }
       // Back to the cache in its loaded pose, for the next viewer of this model.
       hangRig?.reset();

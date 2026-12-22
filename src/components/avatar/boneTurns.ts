@@ -54,6 +54,44 @@ export function bendInWorld(node: THREE.Object3D, axis: THREE.Vector3, angle: nu
   node.quaternion.premultiply(inParent);
 }
 
+/** Local axes of a normalized rest limb. A fixed hinge reference removes the otherwise
+ * arbitrary axial twist when a segment changes direction, especially overhead or upside down. */
+export interface LimbReachFrame {
+  upper: THREE.Quaternion;
+  lower: THREE.Quaternion;
+}
+const frameMatrix = new THREE.Matrix4();
+const frameNormal = new THREE.Vector3();
+const frameThird = new THREE.Vector3();
+const planeNormal = new THREE.Vector3();
+const frameDirection = new THREE.Vector3();
+const targetFrame = new THREE.Quaternion();
+function basisQuaternion(direction: THREE.Vector3, normal: THREE.Vector3, out: THREE.Quaternion) {
+  frameDirection.copy(direction).normalize();
+  frameNormal.copy(normal).addScaledVector(frameDirection, -normal.dot(frameDirection));
+  if (frameNormal.lengthSq() < 1e-8) return false;
+  frameNormal.normalize();
+  frameThird.crossVectors(frameDirection, frameNormal);
+  out.setFromRotationMatrix(frameMatrix.makeBasis(frameDirection, frameNormal, frameThird));
+  return true;
+}
+export function measureLimbReachFrame(lower: THREE.Object3D | null, end: THREE.Object3D | null, bendDirection: THREE.Vector3): LimbReachFrame | null {
+  if (!lower || !end || lower.position.lengthSq() < 1e-10 || end.position.lengthSq() < 1e-10) return null;
+  const upper = new THREE.Quaternion();
+  const fore = new THREE.Quaternion();
+  if (!basisQuaternion(lower.position, planeNormal.crossVectors(lower.position, bendDirection), upper)
+      || !basisQuaternion(end.position, planeNormal.crossVectors(end.position, bendDirection), fore)) return null;
+  return { upper, lower: fore };
+}
+function alignFrame(node: THREE.Object3D, direction: THREE.Vector3, normal: THREE.Vector3, rest: THREE.Quaternion) {
+  if (!basisQuaternion(direction, normal, targetFrame)) return false;
+  if (node.parent) node.parent.getWorldQuaternion(parentTurn);
+  else parentTurn.identity();
+  node.quaternion.copy(parentTurn.invert()).multiply(targetFrame).multiply(inParent.copy(rest).invert()).normalize();
+  node.updateWorldMatrix(false, true);
+  return true;
+}
+
 /** Turns a limb (upper, lower, end) so its end hangs at `target`, mixed in by `weight`. */
 export function reachLimb(
   upper: THREE.Object3D | null,
@@ -63,6 +101,7 @@ export function reachLimb(
   weight: number,
   pole: THREE.Vector3,
   maxFlex: number,
+  frame?: LimbReachFrame | null,
 ) {
   if (!upper || !lower || !end || weight <= 0.001) return;
   keepUpper.copy(upper.quaternion);
@@ -94,8 +133,11 @@ export function reachLimb(
   }
   upperAim.copy(limbAxis).multiplyScalar(along).addScaledVector(limbPole.normalize(), out);
   lowerAim.copy(limbAxis).multiplyScalar(d).sub(upperAim);
-  aimBone(upper, lower, upperAim);
-  aimBone(lower, end, lowerAim);
+  // Both bones share one anatomical hinge plane. Align their rest axes to this plane instead
+  // of shortest-arc aiming from an arbitrary previous pose, which can roll an elbow/knee.
+  planeNormal.crossVectors(upperAim, lowerAim).normalize();
+  if (!frame || !alignFrame(upper, upperAim, planeNormal, frame.upper)) aimBone(upper, lower, upperAim);
+  if (!frame || !alignFrame(lower, lowerAim, planeNormal, frame.lower)) aimBone(lower, end, lowerAim);
   upper.quaternion.copy(keepUpper.slerp(upper.quaternion, weight));
   lower.quaternion.copy(keepLower.slerp(lower.quaternion, weight));
   upper.updateWorldMatrix(false, true);

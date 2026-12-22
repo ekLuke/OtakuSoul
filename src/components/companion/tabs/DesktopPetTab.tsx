@@ -33,6 +33,7 @@ import {
   PET_PRESETS,
   PET_RESIZE_EVENT,
   petIsSetUp,
+  petOpeningPlacement,
   petWindowSize,
   saveGuestCharacter,
   savePetPlacement,
@@ -99,7 +100,7 @@ export const DesktopPetTab: React.FC = () => {
       return;
     }
     const placement = loadPetPlacement(true);
-    void api.togglePetGuest(true, { x: placement.x, y: placement.y, ...petWindowSize(placement.height) });
+    void petOpeningPlacement(placement).then((opening) => api.togglePetGuest(true, opening)).catch(() => {});
   };
 
   const update = (change: Partial<PetPrefs>) => {
@@ -288,6 +289,7 @@ export const DesktopPetTab: React.FC = () => {
               className="w-full accent-accent-500"
             />
             <p className="text-xs text-slate-500">{t('pet.sizeHint')}</p>
+            <Toggle id="pet-monitor-size" label={t('pet.autoMonitorScale')} checked={prefs.autoMonitorScale} onCheckedChange={(autoMonitorScale) => update({ autoMonitorScale })} />
           </div>
 
           <div className="space-y-1.5">

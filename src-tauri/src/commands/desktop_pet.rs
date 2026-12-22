@@ -293,7 +293,7 @@ pub async fn toggle_desktop_pet(
         }
     } else if enable {
         let (width, height) = placement
-            .map(|p| (p.width.clamp(160.0, 900.0), p.height.clamp(220.0, 1200.0)))
+            .map(|p| (p.width.clamp(80.0, 1250.0), p.height.clamp(120.0, 1800.0)))
             .unwrap_or((300.0, 440.0));
         let remembered = placement
             .and_then(|p| p.x.zip(p.y))
@@ -380,7 +380,7 @@ pub async fn toggle_pet_guest(
         return Ok(false);
     }
     let (width, height) = placement
-        .map(|p| (p.width.clamp(160.0, 900.0), p.height.clamp(220.0, 1200.0)))
+        .map(|p| (p.width.clamp(80.0, 1250.0), p.height.clamp(120.0, 1800.0)))
         .unwrap_or((260.0, 380.0));
     let remembered = placement
         .and_then(|p| p.x.zip(p.y))

@@ -101,6 +101,7 @@ describe('pet menu model', () => {
     liveliness: 'normal',
     chatBubbles: true,
     physics: false,
+    autoMonitorScale: true,
     rideWindows: false,
     hideInFullscreen: true,
     batterySaver: true,

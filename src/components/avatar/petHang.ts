@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import type { VRM, VRMHumanBoneName } from '@pixiv/three-vrm';
 import { forFacing, type BodyPose } from './proceduralBody';
-import type { Ragdoll, V3 } from './ragdoll';
-import { aimBone, bendInWorld, reachLimb, turnInWorld } from './boneTurns';
-import { ragdollFromPose } from './hangRagdoll';
+import type { JointName, Ragdoll, V3 } from './ragdoll';
+import { aimBone, bendInWorld, measureLimbReachFrame, reachLimb, turnInWorld, type LimbReachFrame } from './boneTurns';
+import { captureRagdollJoints, ragdollFromPose } from './hangRagdoll';
 import {
   groundAngle,
   kittenKick,
@@ -52,7 +52,7 @@ const MAX_STEP = 1 / 60;
 /** How fast the trunk follows the swing (1/s): slower bends it more like a whip, the head last. */
 const TRUNK_FOLLOW = 6;
 /** How far the trailing trunk bends at most (radians, all its joints together). */
-const TRUNK_BEND = 0.6;
+const TRUNK_BEND = 0.32;
 /** Share of that bend per joint, from the hips up. */
 const TRUNK_JOINTS: [VRMHumanBoneName, number][] = [
   ['spine', 0.2],
@@ -146,7 +146,16 @@ interface ApplyStep {
 }
 
 export class HangRig {
+  /** Keep the last actually rendered leg pose, not the mixer sample restored at frame start. */
+  private readonly lastLegPose = new Map<VRMHumanBoneName, THREE.Quaternion>();
+  private readonly releaseLegPose = new Map<VRMHumanBoneName, THREE.Quaternion>();
+  private releaseAt = -Infinity;
+  private priorDollJoints?: Record<JointName, V3>;
+  private releaseGuardUntil = -Infinity;
   private readonly limbPole = new THREE.Vector3();
+  private readonly limbFrames = new Map<string, LimbReachFrame>();
+  private readonly limbLengths = new Map<string, number>();
+  private readonly bodyWorldTurn = new THREE.Quaternion();
   private roll = 0;
   private rollSpeed = 0;
   private pitch = 0;
@@ -224,7 +233,21 @@ export class HangRig {
     this.armLength = length('leftUpperArm', 'leftLowerArm', 'leftHand') || 0.45 * height;
     this.legLength = length('leftUpperLeg', 'leftLowerLeg', 'leftFoot') || 0.5 * height;
     this.armParts = [length('leftUpperArm', 'leftLowerArm') || 0.23 * height, length('leftLowerArm', 'leftHand') || 0.22 * height];
+    for (const side of ['left', 'right'] as const) {
+      for (const limb of ['Arm', 'Leg'] as const) {
+        const frame = measureLimbReachFrame(this.bone(`${side}Lower${limb}`), this.bone(limb === 'Arm' ? `${side}Hand` : `${side}Foot`),
+          new THREE.Vector3(0, 0, (limb === 'Arm' ? 1 : -1) * this.leftArm));
+        if (frame) this.limbFrames.set(`${side}${limb}`, frame);
+        const end: VRMHumanBoneName = limb === 'Arm' ? `${side}Hand` : `${side}Foot`;
+        const measured = length(`${side}Upper${limb}`, `${side}Lower${limb}`, end);
+        if (measured > 1e-5) this.limbLengths.set(`${side}${limb}`, measured);
+      }
+    }
     this.legParts = [length('leftUpperLeg', 'leftLowerLeg') || 0.26 * height, length('leftLowerLeg', 'leftFoot') || 0.24 * height];
+  }
+
+  private limbLength(side: 'left' | 'right', limb: 'Arm' | 'Leg') {
+    return this.limbLengths.get(`${side}${limb}`) ?? (limb === 'Arm' ? this.armLength : this.legLength);
   }
 
   private bone(name: VRMHumanBoneName) {
@@ -234,18 +257,25 @@ export class HangRig {
   /** Takes the props of this frame: a new grab, a new landing. */
   sync(hang: Hang | null, recover: Recover | null, elapsed: number) {
     if (hang) this.lastHangAt = elapsed;
-    if (hang !== this.hang) {
-      this.hang = hang;
-      if (hang) {
-        if (hang.grip === 'hip' || hang.grip === 'feet') this.springsNeedReset = true;
-        this.recover = null;
-        this.grabbed = this.pick(hang, elapsed);
-        this.hanging = false;
-        this.trunkRoll = this.roll;
-        // Grabbed head down from standing: it starts to topple at once (not balanced on the grip).
-        const off = wrapAngle(this.roll - this.grabbed.roll);
-        if (Math.abs(off) > 2.5) this.rollSpeed = -Math.sign(off) * TOPPLE_KICK;
-      }
+    const previous = this.hang;
+    this.hang = hang;
+    if (previous && !hang) {
+      this.releaseAt = elapsed;
+      this.releaseGuardUntil = elapsed + 0.6;
+      this.releaseLegPose.clear();
+      for (const [name, rotation] of this.lastLegPose) this.releaseLegPose.set(name, rotation.clone());
+    }
+    // The preview and pointer can recreate the same grip object every frame. Preserve its
+    // pendulum state and the selected side until the grip or original grab point changes.
+    if (hang && (!previous || hang.grip !== previous.grip || hang.at.x !== previous.at.x || hang.at.y !== previous.at.y)) {
+      if (hang.grip !== 'shoulder') this.springsNeedReset = true;
+      this.recover = null;
+      this.grabbed = this.pick(hang, elapsed);
+      this.hanging = false;
+      this.trunkRoll = this.roll;
+      // Grabbed head down from standing: it starts to topple at once (not balanced on the grip).
+      const off = wrapAngle(this.roll - this.grabbed.roll);
+      if (Math.abs(off) > 2.5) this.rollSpeed = -Math.sign(off) * TOPPLE_KICK;
     }
     if (recover && recover.id !== this.lastRecoverId) {
       this.lastRecoverId = recover.id;
@@ -260,13 +290,16 @@ export class HangRig {
         rubSide: this.grabbed?.heldLeg ?? 'right',
       };
       this.dollEndAt = null;
-      this.doll = usesRagdoll(recover) ? ragdollFromPose(this.vrm, { height: this.height, floor: this.restPosition.y, arm: this.armParts, leg: this.legParts }, recover.ragdoll!) : null;
+      this.doll = usesRagdoll(recover) ? ragdollFromPose(this.vrm, { height: this.height, floor: this.restPosition.y, arm: this.armParts, leg: this.legParts }, recover.ragdoll!, this.grabbed ? this.priorDollJoints : undefined) : null;
     }
     if (this.recover && elapsed - this.recover.start > recoverTotal(this.recover)) {
       this.recover = null;
       this.doll = null;
+      this.releaseGuardUntil = elapsed + 0.35;
     }
   }
+
+  get poseActive() { return !!this.hang || !!this.recover || this.weight > 0.001; }
 
   /** The held foot's place and the floor while the user drags it (null: the hang's own anchor). */
   setHold(hold: HangHold | null) {
@@ -355,7 +388,7 @@ export class HangRig {
       roll = -Math.atan2(middle.x - grip.x, grip.y - middle.y);
       length = (middle.distanceTo(grip) / this.height) * 0.8;
       // Hanging from the hand, the arm makes the pendulum longer.
-      if (heldArm) length += (this.armLength / this.height) * 0.8;
+      if (heldArm) length += (this.limbLength(heldArm, 'Arm') / this.height) * 0.8;
     }
     scene.position.copy(keepPosition);
     scene.quaternion.copy(keepTurn);
@@ -472,11 +505,16 @@ export class HangRig {
     aimBone(neck, this.bone('head'), towards(p.neck, p.headTop));
     for (const [side, s] of [['left', 'l'], ['right', 'r']] as const) {
       const elbow = doll.elbow(s);
-      const knee = doll.knee(s);
       aimBone(this.bone(`${side}UpperArm`), this.bone(`${side}LowerArm`), towards(p[`${s}Shoulder`], elbow));
       aimBone(this.bone(`${side}LowerArm`), this.bone(`${side}Hand`), towards(elbow, p[`${s}Hand`]));
-      aimBone(this.bone(`${side}UpperLeg`), this.bone(`${side}LowerLeg`), towards(p[`${s}Hip`], knee));
-      aimBone(this.bone(`${side}LowerLeg`), this.bone(`${side}Foot`), towards(knee, p[`${s}Foot`]));
+      // End-point aiming alone leaves knee/thigh twist undefined, especially when
+      // the simulated foot folds under the pelvis or crosses the floor.
+      const { front, left } = doll.frame();
+      const direction = side === 'left' ? 1 : -1;
+      this.limbPole.set(front.x + direction * .16 * left.x, front.y + direction * .16 * left.y, front.z + direction * .16 * left.z);
+      const foot = p[`${s}Foot`];
+      reachLimb(this.bone(`${side}UpperLeg`), this.bone(`${side}LowerLeg`), this.bone(`${side}Foot`),
+        this.a.set(foot.x, foot.y, foot.z), 1, this.limbPole, 2.05, this.limbFrames.get(`${side}Leg`));
     }
     // The hips where their point is.
     const hipsAt = hips.getWorldPosition(this.a);
@@ -485,6 +523,9 @@ export class HangRig {
     this.offset.z += p.hips.z - hipsAt.z;
     scene.position.copy(this.restPosition).add(this.offset);
     scene.updateMatrixWorld(true);
+  }
+
+  private rememberDollPose() {
     for (const name of DOLL_BONES) {
       const node = this.bone(name);
       if (!node) continue;
@@ -494,16 +535,53 @@ export class HangRig {
     }
   }
 
+  /** Smooth the handoff from the grab to the fall/landing. A single frame can otherwise
+   * replace the dangling knee with a completely different clip or ragdoll rotation. */
+  private finishLegPose(dt: number, elapsed: number) {
+    const guard = !this.hang && (!!this.recover || this.weight > .001 || elapsed < this.releaseGuardUntil);
+    for (const side of ['left', 'right'] as const) {
+      for (const joint of ['UpperLeg', 'LowerLeg', 'Foot'] as const) {
+        const name = `${side}${joint}` as VRMHumanBoneName;
+        const node = this.bone(name);
+        if (!node) continue;
+        const last = this.lastLegPose.get(name);
+        const release = this.releaseLegPose.get(name);
+        if (!this.hang && !this.recover && release && elapsed - this.releaseAt < 0.4) {
+          const t = THREE.MathUtils.smoothstep(elapsed - this.releaseAt, 0, 0.4);
+          node.quaternion.copy(this.q.copy(release).slerp(node.quaternion, t));
+        }
+        if (last) {
+          if (guard) node.quaternion.copy(this.q6.copy(last).rotateTowards(node.quaternion, 8 * dt));
+          last.copy(node.quaternion);
+        } else this.lastLegPose.set(name, node.quaternion.clone());
+      }
+    }
+    if (this.hang || guard) {
+      this.vrm.scene.updateMatrixWorld(true);
+      // Some legacy models lack required limb endpoints; skip the snapshot for those.
+      if (['hips','neck','head','leftUpperArm','rightUpperArm','leftUpperLeg','rightUpperLeg','leftHand','rightHand','leftFoot','rightFoot']
+            .every(name => this.bone(name as VRMHumanBoneName))) {
+        this.priorDollJoints = captureRagdollJoints(this.vrm, this.height);
+      }
+    } else this.priorDollJoints = undefined;
+  }
+
   /** Turns a limb (upper, lower, end) so its end hangs at `target`, mixed in by `weight`. */
   private reach(side: 'left' | 'right', limb: 'Arm' | 'Leg', target: THREE.Vector3, weight: number) {
     const end = (limb === 'Arm' ? `${side}Hand` : `${side}Foot`) as VRMHumanBoneName;
     // Knees bend forward; elbows stay back and towards their own side of the body.
-    const outward = side === 'left' ? 1 : -1;
-    this.limbPole.set(outward * (limb === 'Leg' ? 0.16 : 0.55), 0, limb === 'Leg' ? 1 : -1).applyQuaternion(this.turn);
+    const outward = (side === 'left' ? 1 : -1) * this.leftArm;
+    this.vrm.scene.getWorldQuaternion(this.bodyWorldTurn);
+    this.limbPole.set(outward * (limb === 'Leg' ? 0.16 : 0.45), 0, (limb === 'Leg' ? 1 : -1) * this.leftArm).applyQuaternion(this.bodyWorldTurn);
+    const holding = limb === 'Arm' && this.hang && this.grabbed?.heldArm === side;
+    const dangling = !!this.hang && !this.grabbed?.kitten && limb === 'Leg';
+    const flexLimit = limb === 'Leg'
+      ? dangling ? this.hang?.grip === 'feet' ? 0.82 : 0.48 : 2.25
+      : holding ? 0.8 : 2.1;
     reachLimb(
       this.bone(`${side}Upper${limb}` as VRMHumanBoneName),
       this.bone(`${side}Lower${limb}` as VRMHumanBoneName),
-      this.bone(end), target, weight, this.limbPole, limb === 'Leg' ? 2.25 : 2.45,
+      this.bone(end), target, weight, this.limbPole, flexLimit, this.limbFrames.get(`${side}${limb}`),
     );
   }
 
@@ -526,6 +604,8 @@ export class HangRig {
         this.lastSpeed.x = sway.x;
         this.lastSpeed.y = sway.y;
         this.poseRagdoll(this.doll, dt);
+        this.finishLegPose(dt, elapsed);
+        this.rememberDollPose();
         return;
       }
       recover.from = this.roll;
@@ -552,6 +632,7 @@ export class HangRig {
       if (this.roll !== 0 || this.pitch !== 0) this.roll = this.pitch = this.rollSpeed = this.pitchSpeed = 0;
       this.offset.set(0, 0, 0);
       this.reset();
+      this.finishLegPose(dt, elapsed);
       return;
     }
 
@@ -561,6 +642,7 @@ export class HangRig {
     this.hangLimbs(f);
     this.sitUp(f);
     this.blendFromDoll(f);
+    this.finishLegPose(dt, elapsed);
   }
 
   /** Roll, pitch and the limbs' lag: a pendulum while hanging, the timeline while getting up, springing back otherwise. */
@@ -611,7 +693,7 @@ export class HangRig {
       }
     }
     // Arms and legs swing with the body, a little behind it.
-    const limbTarget = hang && grabbed ? this.roll - rollTarget : 0;
+    const limbTarget = hang && grabbed ? THREE.MathUtils.clamp(this.roll - rollTarget, -0.5, 0.5) : 0;
     this.limbAngle += (limbTarget - this.limbAngle) * Math.min(1, dt * LIMB_FOLLOW);
     if (recover && !lying && phases) {
       // Folded over the hand it unfolds while it comes down onto its backside.
@@ -730,7 +812,7 @@ export class HangRig {
         const anchor = hang.grip === 'feet' && this.hold ? this.hold.anchor : hang.anchor;
         const wanted = this.anchorInWorld(anchor, this.c);
         // By a hand: the shoulder hangs an arm's length below it.
-        if (grabbed.heldArm) wanted.addScaledVector(DOWN, this.armLength * 0.95);
+        if (grabbed.heldArm) wanted.addScaledVector(DOWN, this.limbLength(grabbed.heldArm, 'Arm') * 0.985);
         wanted.sub(pivot.getWorldPosition(this.b));
         this.offset.lerp(wanted, Math.min(1, dt * 14));
       }
@@ -764,6 +846,8 @@ export class HangRig {
       const kitten = !!grabbed?.kitten && !!hang;
       const kick = kitten && grabbed ? kittenKick(elapsed - grabbed.at) : 0;
       for (const side of ['left', 'right'] as const) {
+        const armLength = this.limbLength(side, 'Arm');
+        const legLength = this.limbLength(side, 'Leg');
         const shoulder = this.bone(`${side}UpperArm`);
         if (shoulder && hang && grabbed?.heldArm === side) {
           // The held arm reaches straight up to the hand holding it.
@@ -773,34 +857,57 @@ export class HangRig {
           const bat = kick * 0.15 * Math.sin(elapsed * 10 + (side === 'left' ? 0 : 1.7));
           const target = shoulder
             .getWorldPosition(this.a)
-            .addScaledVector(this.limbDown, this.armLength * (0.55 + bat))
-            .addScaledVector(front, this.armLength * 0.5);
+            .addScaledVector(this.limbDown, armLength * (0.55 + bat))
+            .addScaledVector(front, armLength * 0.5);
           this.reach(side, 'Arm', target, this.weight);
         } else if (shoulder) {
           const phase = side === 'left' ? 0 : 2.1;
           const forward = paddle * Math.sin(elapsed * (kind === 'feet' ? 2.7 : 1.7) + phase) + struggle * 0.1 * Math.sin(elapsed * 7 + phase);
           const target = shoulder
             .getWorldPosition(this.a)
-            .addScaledVector(this.limbDown, this.armLength * (0.97 - 0.45 * this.curl))
-            .addScaledVector(front, this.armLength * (forward + 0.35 * this.curl));
+            .addScaledVector(this.limbDown, armLength * (0.97 - 0.45 * this.curl))
+            .addScaledVector(front, armLength * (forward + 0.35 * this.curl));
           this.reach(side, 'Arm', target, this.weight);
         }
         const hip = this.bone(`${side}UpperLeg`);
-        if (!hip || grabbed?.heldLeg === side) continue;
+        // On release the leg leaves the grab constraint; crossfade from the last held
+        // pose to the current fall/idle pose rather than solving against a moving pelvis
+        // while simultaneously playing the next animation.
+        if (!hip || grabbed?.heldLeg === side || (!hang && !f.lying)) continue;
         const target = hip.getWorldPosition(this.a);
         if (kind === 'feet') {
-          // The free leg sinks towards the floor and falls aside (not across the body), the knee bent.
-          const held = this.bone(`${grabbed?.heldLeg ?? 'left'}UpperLeg`);
-          const away = held ? this.b.subVectors(target, held.getWorldPosition(this.b)).setY(0).normalize() : this.b.set(0, 0, 0);
-          const drop = this.d.copy(this.limbDown).addScaledVector(away, 0.6).addScaledVector(front, -0.1).normalize();
-          target.addScaledVector(drop, this.legLength * 0.85);
+          // The held leg keeps its anchor, but the other leg follows gravity in the
+          // pelvis' anatomical axes. Avoid re-aiming a deeply flexed limb in world
+          // space: that can spin the femur and cause the stocking/skin to corkscrew.
+          if (hip.parent) hip.parent.getWorldQuaternion(this.bodyWorldTurn);
+          else this.vrm.scene.getWorldQuaternion(this.bodyWorldTurn);
+          const pelvisDown = this.d.copy(DOWN).applyQuaternion(this.bodyWorldTurn);
+          const pelvisFront = this.e.set(0, 0, this.leftArm).applyQuaternion(this.bodyWorldTurn);
+          const downDot = this.limbDown.dot(pelvisDown);
+          const frontDot = this.limbDown.dot(pelvisFront);
+          const inverted = THREE.MathUtils.smoothstep(-downDot, .05, .95);
+          const gravityFlex = Math.atan2(frontDot, downDot);
+          const flex = THREE.MathUtils.clamp(downDot < -.35 ? Math.abs(gravityFlex) : gravityFlex, -.22, 2.04);
+          const abduct = .12 + .60 * inverted;
+          const sign = (side === 'left' ? 1 : -1) * this.leftArm;
+          this.pose({
+            [`${side}UpperLeg`]: [-flex, 0, sign * abduct],
+            [`${side}LowerLeg`]: [.14 + .14 * inverted, 0, 0],
+            [`${side}Foot`]: [.06 + .08 * inverted, 0, 0],
+          } as BodyPose, this.weight);
+          continue;
         } else if (kitten) {
           // Knees drawn up, the legs pedalling in bursts.
           const pedal = kick * 0.28 * Math.sin(elapsed * 12 + (side === 'left' ? 0 : Math.PI));
-          target.addScaledVector(this.limbDown, this.legLength * (0.66 + pedal * 0.4)).addScaledVector(front, this.legLength * (0.32 + pedal));
+          target.addScaledVector(this.limbDown, legLength * (0.66 + pedal * 0.4)).addScaledVector(front, legLength * (0.32 + pedal));
         } else {
-          const swingLeg = struggle * 0.22 * Math.sin(elapsed * 9 + (side === 'left' ? 0 : Math.PI));
-          target.addScaledVector(this.limbDown, this.legLength * (0.96 - Math.abs(swingLeg) * 0.3)).addScaledVector(front, this.legLength * swingLeg);
+          // A dangling person stays elongated rather than squatting in the air. Let the
+          // free legs follow gravity with only a small, non-crossing knee bend and kick.
+          const swingLeg = struggle * 0.075 * Math.sin(elapsed * 7 + (side === 'left' ? 0 : Math.PI));
+          if (hip.parent) hip.parent.getWorldQuaternion(this.bodyWorldTurn);
+          else this.vrm.scene.getWorldQuaternion(this.bodyWorldTurn);
+          const down = this.d.copy(DOWN).applyQuaternion(this.bodyWorldTurn).lerp(this.limbDown, 0.30).normalize();
+          target.addScaledVector(down, legLength * 0.996).addScaledVector(front, legLength * swingLeg);
         }
         this.reach(side, 'Leg', target, this.weight);
       }

@@ -73,11 +73,17 @@ const WALK_FOREARM = /^(left|right)(LowerArm|Hand)$/;
 const WALK_FINGER_BONE = /^(left|right)(Thumb|Index|Middle|Ring|Little)(Metacarpal|Proximal|Intermediate|Distal)$/;
 
 /** Let feet follow the clip, but give a relaxed silhouette priority over the clip's arm spread. */
-export function walkRelaxationShare(bone: string, locomotionWeight: number): number {
+export function walkRelaxationShare(bone: string, locomotionWeight: number, stockClip = false): number {
   if (WALK_FINGER_BONE.test(bone)) return locomotionWeight;
-  if (WALK_SHOULDER.test(bone)) return locomotionWeight * 0.9;
-  if (WALK_FOREARM.test(bone)) return locomotionWeight * 0.8;
+  if (WALK_SHOULDER.test(bone)) return locomotionWeight * (stockClip ? 1 : 0.9);
+  if (WALK_FOREARM.test(bone)) return locomotionWeight * (stockClip ? 1 : 0.8);
   return 0;
+}
+
+/** The starter idle is a wide game-ready stance. Keep intentional custom clips intact, but
+ * replace the stock shoulder, arm and finger tracks in the desktop's relaxed pose. */
+export function relaxedIdleArmShare(bone: string, idleWeight: number): number {
+  return WALK_SHOULDER.test(bone) || WALK_FOREARM.test(bone) || WALK_FINGER_BONE.test(bone) ? idleWeight : 0;
 }
 
 const WALK_GROUND_BONES = /^(hips|(left|right)(UpperLeg|LowerLeg|Foot|Toes))$/;
@@ -230,6 +236,8 @@ export interface BodyInput {
   walkShare?: number;
   stockGround?: StockWalkGround;
   walkArmDrops?: { left: number; right: number };
+  /** Desktop idle uses rig-calibrated relaxed arms rather than a fixed T-pose assumption. */
+  relaxedIdle?: boolean;
   /** Lag of the body behind the window's movement (from `BodySway`), about -1…1. */
   sway: { x: number; y: number };
   /** Where the figure looks (-1…1, smoothed): neck and chest turn a little along. */
@@ -381,7 +389,7 @@ export function bodyPose(input: BodyInput): BodyPose {
   return standing;
 }
 
-function fullBodyPose({ t, leftArm, rightArm, walkPhase, walkArmDrops, stockGround, sway, look, mood, speaking = false, breath: breathState }: BodyInput): BodyPose {
+function fullBodyPose({ t, leftArm, rightArm, walkPhase, walkArmDrops, relaxedIdle = false, stockGround, sway, look, mood, speaking = false, breath: breathState }: BodyInput): BodyPose {
   const bias = postureForMood(mood);
   const breath = breathAt(t, breathState);
   const breathLag = breathAt(t, breathState, 0.25);
@@ -455,9 +463,9 @@ function fullBodyPose({ t, leftArm, rightArm, walkPhase, walkArmDrops, stockGrou
       -dir * (0.02 + breath * 0.012 + bias.shoulderDrop - lift * 0.06),
     ];
     // During ground travel the window's lateral motion isn't a drag or a fall.
-    const lagSide = walking ? Math.max(-0.045, Math.min(0.045, sway.x * 0.08)) : sway.x * 0.5;
-    const armLift = walking ? Math.max(-0.04, Math.min(0.06, lift * 0.12)) : lift;
-    const armDown = walking ? (walkArmDrops?.[side] ?? WALK_ARM_DOWN) : ARM_DOWN;
+    const lagSide = walking || relaxedIdle ? Math.max(-0.045, Math.min(0.045, sway.x * 0.08)) : sway.x * 0.5;
+    const armLift = walking || relaxedIdle ? Math.max(-0.04, Math.min(0.06, lift * 0.12)) : lift;
+    const armDown = walking || relaxedIdle ? (walkArmDrops?.[side] ?? WALK_ARM_DOWN) : ARM_DOWN;
     pose[`${side}UpperArm`] = [
       0.1 + swing,
       -across * (0.05 + 0.03 * drift(t - 0.15, seed + 1.3)),
@@ -757,14 +765,14 @@ export function computeSitPose(
     pose.upperChest = [0.02 + Math.sin(t * 1.8 - 0.2) * 0.01, 0, 0];
     pose.neck = [-0.1 + swayY * 0.03 - breath * 0.008, swayX * 0.05, out * swayY * 0.03];
 
-    pose.leftUpperLeg = legEulerXYZ(1.7, 0.36, 1.42, out);
-    pose.leftLowerLeg = [2.08, 0, 0];
-    pose.leftFoot = [0.14, -0.15, 0];
+    pose.leftUpperLeg = legEulerXYZ(1.58, 0.27, 0.76, out);
+    pose.leftLowerLeg = [1.73, 0, 0];
+    pose.leftFoot = [0.12, -0.07, 0];
     pose.leftToes = [0.06, 0, 0];
 
-    pose.rightUpperLeg = legEulerXYZ(1.66, -0.34, -1.46, out);
-    pose.rightLowerLeg = [2.15, 0, 0];
-    pose.rightFoot = [0.14, 0.15, 0];
+    pose.rightUpperLeg = legEulerXYZ(1.52, -0.27, -0.79, out);
+    pose.rightLowerLeg = [1.80, 0, 0];
+    pose.rightFoot = [0.12, 0.07, 0];
     pose.rightToes = [0.06, 0, 0];
 
     leftHand = { alongLeg: 0.88, forwardOffset: 0.015, upOffset: 0.035, sideOffset: -0.025 };

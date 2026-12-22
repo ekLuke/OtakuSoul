@@ -3,7 +3,7 @@ import type { PetCharacter } from '../components/companion/pet/petCard';
 import type { PetTalkState } from './petConversation';
 import { LIVELINESS, type Liveliness } from '../components/companion/pet/petTemperament';
 import { emitTo, listen } from '@tauri-apps/api/event';
-import { getCurrentWindow } from '@tauri-apps/api/window';
+import { getCurrentWindow, monitorFromPoint, primaryMonitor } from '@tauri-apps/api/window';
 import type { AvatarMotion } from '../types';
 import { bubbleText } from '../components/companion/petBehavior';
 import { DEFAULT_PET_FRAMING, PET_LIFT_RANGE, PET_ZOOM_RANGE, type PetFraming } from './avatarViewState';
@@ -317,6 +317,28 @@ export const petWindowSize = (height: number) => {
 };
 
 /** Where the pet stood (physical screen pixels) and how tall it is, shared by both windows. */
+/** Use a reference 1080p work area, then compute the logical size for the actual display. */
+export function monitorPetWindowSize(base: number, work: {width: number; height: number} | null, scale: number, enabled: boolean) {
+  if (!enabled || !work || !Number.isFinite(scale) || scale <= 0 || work.height <= 0 || work.width <= 0) return petWindowSize(base);
+  const height = Math.round(Math.max(120, Math.min(1800, work.height / scale * .88, work.width / scale * .88 / PET_ASPECT, clampPetHeight(base) * work.height / scale / 1040)));
+  return { width: Math.round(height * PET_ASPECT), height };
+}
+
+/** The stored height remains a reference size, never the size of the last monitor. */
+export async function petOpeningPlacement(placement: PetPlacement) {
+  if (!loadPetPrefs().autoMonitorScale) return { x: placement.x, y: placement.y, ...petWindowSize(placement.height) };
+  try {
+    const monitor = (placement.x !== undefined && placement.y !== undefined
+      ? await monitorFromPoint(placement.x, placement.y) : null) ?? await primaryMonitor();
+    const size = monitorPetWindowSize(placement.height, monitor?.workArea.size ?? null, monitor?.scaleFactor ?? 1, loadPetPrefs().autoMonitorScale);
+    if (!monitor || placement.x === undefined || placement.y === undefined) return { x: placement.x, y: placement.y, ...size };
+    const {position, size: work} = monitor.workArea;
+    const x = Math.round(Math.max(position.x, Math.min(position.x + work.width - size.width * monitor.scaleFactor, placement.x)));
+    const y = Math.round(Math.max(position.y, Math.min(position.y + work.height - size.height * monitor.scaleFactor, placement.y)));
+    return { x, y, ...size };
+  } catch { return {x: placement.x, y: placement.y, ...petWindowSize(placement.height)}; }
+}
+
 export interface PetPlacement {
   x?: number;
   y?: number;
@@ -402,6 +424,8 @@ export interface PetPrefs {
   chatBubbles: boolean;
   /** Gravity, screen edges and walking along the floor. */
   physics: boolean;
+  /** Keep the figure proportional to each monitor instead of a fixed logical size. */
+  autoMonitorScale: boolean;
   /** On a window that gets moved, move along instead of falling off (off by default). */
   rideWindows: boolean;
   /** Step back while a game, video or presentation fills the screen. */
@@ -486,6 +510,7 @@ const DEFAULT_PREFS: PetPrefs = {
   liveliness: 'normal',
   chatBubbles: true,
   physics: true,
+  autoMonitorScale: true,
   rideWindows: false,
   hideInFullscreen: true,
   batterySaver: true,
@@ -556,6 +581,7 @@ export function loadPetPrefs(): PetPrefs {
       liveliness: LIVELINESS.includes(stored?.liveliness as Liveliness) ? stored!.liveliness! : DEFAULT_PREFS.liveliness,
       chatBubbles: typeof stored?.chatBubbles === 'boolean' ? stored.chatBubbles : DEFAULT_PREFS.chatBubbles,
       physics: typeof stored?.physics === 'boolean' ? stored.physics : DEFAULT_PREFS.physics,
+      autoMonitorScale: typeof stored?.autoMonitorScale === 'boolean' ? stored.autoMonitorScale : true,
       rideWindows: typeof stored?.rideWindows === 'boolean' ? stored.rideWindows : DEFAULT_PREFS.rideWindows,
       hideInFullscreen:
         typeof stored?.hideInFullscreen === 'boolean' ? stored.hideInFullscreen : DEFAULT_PREFS.hideInFullscreen,

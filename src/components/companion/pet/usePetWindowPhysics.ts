@@ -18,7 +18,7 @@ import {
   clampPetHeight,
   loadPetPlacement,
   PET_RESIZE_EVENT,
-  petWindowSize,
+  monitorPetWindowSize,
   savePetModelHeight,
   savePetPlacement,
   type PetPrefs,
@@ -605,16 +605,16 @@ export function usePetWindowPhysics({
         while (queue.next !== null) {
           const height = queue.next;
           queue.next = null;
-          if (height === heightRef.current) continue;
           const win = getCurrentWindow();
-          const size = petWindowSize(height);
           const [scale, position, current] = await within(
             Promise.all([win.scaleFactor(), win.outerPosition(), win.innerSize()]),
           );
+          const size = monitorPetWindowSize(height, area.current, scale, prefsRef.current.autoMonitorScale);
+          if (height === heightRef.current && Math.abs(current.height / scale - size.height) < 2) continue;
           let x = Math.round(position.x + (current.width - size.width * scale) / 2);
           let y = Math.round(position.y + current.height - size.height * scale);
           if (area.current) {
-            const field = walkArea(monitors.current, x + (size.width * scale) / 2, area.current);
+            const field = prefsRef.current.autoMonitorScale ? area.current : walkArea(monitors.current, x + (size.width * scale) / 2, area.current);
             const maxX = Math.max(field.x, field.x + field.width - size.width * scale);
             const maxY = Math.max(field.y, field.y + field.height - size.height * scale);
             x = Math.round(Math.max(field.x, Math.min(maxX, x)));
@@ -642,8 +642,19 @@ export function usePetWindowPhysics({
       void emitTo('main', PET_RESIZE_EVENT, heightRef.current).catch(() => {});
       await syncWindow().catch(() => {});
     },
-    [modelRef, syncWindow],
+    [modelRef, prefsRef, syncWindow],
   );
+
+  // Resize only while safely resting. Walking across two displays remains uninterrupted.
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      const current = body.current;
+      if (!current || !area.current || awayRef.current || drag.current || held.current || resizing.current.busy || movingToPrimary.current || physicsRead.current || physicsMove.current || walkDirection.current || comeTarget.current || goal.current || seatRef.current || peekRef.current || Math.abs(current.vy) > 2 || Math.abs(current.vx ?? 0) > 2) return;
+      const wanted = monitorPetWindowSize(heightRef.current, area.current, monitorScale.current, prefsRef.current.autoMonitorScale);
+      if (Math.abs(windowSize.current.height / monitorScale.current - wanted.height) >= 2) void resizeTo(heightRef.current);
+    }, 850);
+    return () => window.clearInterval(timer);
+  }, [awayRef, peekRef, prefsRef, resizeTo, seatRef]);
 
   // Ctrl+wheel over the figure: size in small steps (the pointer is over it, so it gets the wheel).
   useEffect(() => {

@@ -14,19 +14,35 @@ export function ragdollFromPose(
   vrm: VRM,
   shape: { height: number; floor: number; arm: [number, number]; leg: [number, number] },
   speed: { down: number; side: number },
+  previous?: Record<JointName, V3>,
 ): Ragdoll {
+  const joints = previous ?? captureRagdollJoints(vrm, shape.height);
+  const { height } = shape;
+  // Window heights per second to world units.
+  const perHeight = height / FIGURE_SHARE;
+  return new Ragdoll({
+    joints,
+    velocity: { x: speed.side * perHeight, y: -speed.down * perHeight, z: 0 },
+    floor: shape.floor,
+    height,
+    arm: shape.arm,
+    leg: shape.leg,
+  });
+}
+
+/** Snapshot the rendered skeleton before the animation mixer restores its source pose. */
+export function captureRagdollJoints(vrm: VRM, height: number): Record<JointName, V3> {
   vrm.scene.updateMatrixWorld(true);
   const bone = (name: VRMHumanBoneName) => vrm.humanoid.getNormalizedBoneNode(name);
   const at = (name: VRMHumanBoneName, fallback: VRMHumanBoneName = 'hips'): V3 => {
     const p = (bone(name) ?? bone(fallback))!.getWorldPosition(new THREE.Vector3());
     return { x: p.x, y: p.y, z: p.z };
   };
-  const { height } = shape;
   const hips = at('hips');
   const neck = at('neck', 'chest');
   const head = at('head', 'neck');
   const up = new THREE.Vector3(neck.x - hips.x, neck.y - hips.y, neck.z - hips.z).normalize();
-  const joints: Record<JointName, V3> = {
+  return {
     hips,
     chest: at('chest', 'spine'),
     neck,
@@ -40,14 +56,4 @@ export function ragdollFromPose(
     lFoot: at('leftFoot'),
     rFoot: at('rightFoot'),
   };
-  // Window heights per second to world units.
-  const perHeight = height / FIGURE_SHARE;
-  return new Ragdoll({
-    joints,
-    velocity: { x: speed.side * perHeight, y: -speed.down * perHeight, z: 0 },
-    floor: shape.floor,
-    height,
-    arm: shape.arm,
-    leg: shape.leg,
-  });
 }
